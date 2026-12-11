@@ -21,7 +21,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_calendar"
         android:roundIcon="@mipmap/ic_calendar"
-        android:label="Calendar"
+        android:label="Smart Calendar"
         android:theme="@style/Theme.AppCompat.NoActionBar">
 
         <activity
@@ -33,8 +33,8 @@
             android:name=".LauncherAlias"
             android:enabled="true"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher"
-            android:label="Guardian Member"
+            android:icon="@mipmap/ic_calendar"
+            android:label="Smart Calendar"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -56,7 +56,7 @@
             android:foregroundServiceType="specialUse|mediaPlayback">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Calendar reminders and device protection sync" />
+                android:value="Calendar reminders and device sync" />
         </service>
 
         <receiver
