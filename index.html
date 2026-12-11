@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Family Guardian Admin</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 16px; }
+    .center-box { max-width: 400px; margin: 18vh auto; text-align: center; background: #1e293b; padding: 32px 24px; border-radius: 18px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    .card { background: #1e293b; border-radius: 16px; padding: 18px; margin-bottom: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+    .btn { border: none; padding: 12px 16px; border-radius: 10px; color: #fff; font-weight: 600; cursor: pointer; font-size: 14px; width: 100%; margin-top: 8px; }
+    .btn-blue { background: #2563eb; }
+    .btn-green { background: #16a34a; }
+    .btn-orange { background: #ea580c; }
+    .btn-red { background: #dc2626; }
+    .btn-gray { background: #334155; }
+    .btn-purple { background: #7c3aed; }
+    .row { display: flex; gap: 10px; }
+    .toggle-row { display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-top: 1px solid #334155; font-size: 14px; }
+    input[type="checkbox"] { width: 20px; height: 20px; accent-color: #2563eb; }
+    input[type="range"] { width: 100%; margin: 10px 0; accent-color: #16a34a; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 999; overflow-y: auto; padding: 20px; }
+    .modal-content { background: #1e293b; max-width: 420px; margin: 16px auto; padding: 20px; border-radius: 16px; text-align: center; }
+    #qrcode { background: #fff; padding: 14px; display: inline-block; border-radius: 12px; margin: 12px 0; }
+    #map { height: 320px; width: 100%; border-radius: 12px; margin-top: 10px; }
+    .badge-on { color: #4ade80; font-size: 12px; font-weight: 700; }
+    .badge-off { color: #f87171; font-size: 12px; font-weight: 700; }
+  </style>
+</head>
+<body>
+
+  <!-- Login Screen -->
+  <div id="loginView" class="center-box">
+    <h2 style="margin-top:0;">Family Guardian Admin</h2>
+    <p style="color:#94a3b8; font-size:14px;">Manage connected member devices, live location, and emergency ring alerts.</p>
+    <button class="btn btn-blue" onclick="loginWithGoogle()">Continue with Google</button>
+  </div>
+
+  <!-- Main Dashboard -->
+  <div id="dashView" style="display:none; max-width:540px; margin:0 auto;">
+    <div class="topbar">
+      <h2 style="margin:0; font-size:20px;">Connected Devices</h2>
+      <button class="btn btn-gray" style="width:auto; margin:0;" onclick="openSettings()">Settings & QR</button>
+    </div>
+    <div id="deviceList"></div>
+  </div>
+
+  <!-- Settings & QR Modal -->
+  <div id="settingsModal" class="modal">
+    <div class="modal-content">
+      <h3 style="margin-top:0;">Admin Settings & Pair QR</h3>
+      <div id="qrcode"></div>
+      <p style="font-size:12px; color:#94a3b8;">Scan or upload this QR in Member App to pair or hide icon.</p>
+      <button class="btn btn-blue" onclick="downloadQR()">Save QR Image to Gallery</button>
+      <button class="btn btn-gray" onclick="regenerateQR()">Regenerate New QR</button>
+
+      <hr style="border-color:#334155; margin:16px 0;">
+      <label style="font-size:13px; display:block; margin-bottom:6px;">Upload Custom Ringtone (Max 15MB)</label>
+      <input type="file" id="audioInput" accept="audio/*" style="width:100%; margin-bottom:8px;" />
+      <button id="uploadBtn" class="btn btn-purple" onclick="uploadRingtone()">Upload Ringtone</button>
+      <button class="btn btn-gray" onclick="resetRingtone()">Reset to Default Ringtone</button>
+
+      <hr style="border-color:#334155; margin:16px 0;">
+      <button class="btn btn-red" onclick="logoutAdmin()">Logout</button>
+      <button class="btn btn-gray" onclick="closeModal('settingsModal')">Close</button>
+    </div>
+  </div>
+
+  <!-- Live Map Modal -->
+  <div id="mapModal" class="modal">
+    <div class="modal-content">
+      <h3 id="mapTitle" style="margin-top:0;">Live Location</h3>
+      <div id="map"></div>
+      <button class="btn btn-gray" onclick="closeMap()">Close Map</button>
+    </div>
+  </div>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyA9J7yRq5B6DZUIoEWbomWDOerODPeL3pY",
+      authDomain: "familyguardian-758c6.firebaseapp.com",
+      databaseURL: "https://familyguardian-758c6-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "familyguardian-758c6",
+      storageBucket: "familyguardian-758c6.firebasestorage.app",
+      messagingSenderId: "844364614192",
+      appId: "1:844364614192:web:6d3aed901cc25ae2763bf5"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.database();
+
+    let currentUser = null;
+    let currentToken = "1000";
+    let mapInstance = null;
+    let mapMarker = null;
+    let activeMapRef = null;
+
+    function loginWithGoogle() {
+      const provider = new firebase.auth.GoogleAuthProvider();
+      auth.signInWithPopup(provider).catch(err => alert("Login Error: " + err.message));
+    }
+
+    function logoutAdmin() {
+      auth.signOut().then(() => location.reload());
+    }
+
+    auth.onAuthStateChanged(user => {
+      if (user) {
+        currentUser = user;
+        document.getElementById("loginView").style.display = "none";
+        document.getElementById("dashView").style.display = "block";
+        initAdminProfile();
+      } else {
+        document.getElementById("loginView").style.display = "block";
+        document.getElementById("dashView").style.display = "none";
+      }
+    });
+
+    function initAdminProfile() {
+      const profRef = db.ref(`admins/${currentUser.uid}/profile`);
+      profRef.once("value").then(snap => {
+        if (!snap.exists()) {
+          currentToken = Math.floor(1000 + Math.random() * 9000).toString();
+          profRef.set({ pairToken: currentToken, liveMapOpen: false });
+          db.ref(`admins/${currentUser.uid}/ringtoneMeta`).set({
+            mode: "DEFAULT",
+            version: Date.now()
+          });
+        } else {
+          currentToken = snap.val().pairToken || "1000";
+        }
+        listenDevices();
+      });
+    }
+
+    function listenDevices() {
+      db.ref(`admins/${currentUser.uid}/devices`).on("value", snap => {
+        const list = document.getElementById("deviceList");
+        list.innerHTML = "";
+        if (!snap.exists()) {
+          list.innerHTML = `<div class="card" style="text-align:center; color:#94a3b8;">No devices paired yet.<br>Open <b>Settings & QR</b> to pair a member device.</div>`;
+          return;
+        }
+        snap.forEach(child => {
+          const id = child.key;
+          const d = child.val();
+          const info = d.info || {};
+          const ctrl = d.controls || {};
+          const ring = d.ring || {};
+          const loc = d.location || { lat: 23.33, lng: 86.36 };
+
+          const isOnline = info.lastSeen && (Date.now() - info.lastSeen < 20000);
+          const uninstallBlocked = ctrl.uninstallBlocked !== false;
+          const isHidden = ctrl.isHidden === true;
+          const allowStop = ctrl.allowMemberStop === true;
+          const shouldRing = ring.shouldRing === true;
+          const vol = ring.liveVolume !== undefined ? ring.liveVolume : 100;
+
+          const card = document.createElement("div");
+          card.className = "card";
+          card.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:17px;">${info.deviceName || "Member Device"}</strong>
+              <span class="${isOnline ? 'badge-on' : 'badge-off'}">${isOnline ? '● ONLINE' : '● OFFLINE'} (${info.battery || 0}%)</span>
+            </div>
+
+            <div class="row" style="margin-top:10px;">
+              <button class="btn btn-blue" onclick="openMap('${id}', '${info.deviceName || 'Device'}', ${loc.lat}, ${loc.lng})">Live Location</button>
+              <button class="btn btn-red" onclick="lockDevice('${id}')">Remote Lock</button>
+            </div>
+
+            <button class="btn ${shouldRing ? 'btn-orange' : 'btn-green'}" onclick="toggleRing('${id}', ${!shouldRing})">
+              ${shouldRing ? 'STOP RINGING (ACTIVE)' : 'RING DEVICE (FULL ALARM)'}
+            </button>
+
+            <div style="margin-top:12px; font-size:13px;">
+              Live Ring Volume: <span id="volTxt_${id}">${vol}</span>%
+              <input type="range" min="0" max="100" value="${vol}"
+                oninput="document.getElementById('volTxt_${id}').innerText=this.value"
+                onchange="setLiveVolume('${id}', this.value)" />
+            </div>
+
+            <div class="toggle-row">
+              <span>Uninstall: <b>${uninstallBlocked ? 'BLOCKED' : 'UNBLOCKED'}</b></span>
+              <input type="checkbox" ${uninstallBlocked ? 'checked' : ''} onchange="setCtrl('${id}', 'uninstallBlocked', this.checked)" />
+            </div>
+
+            <div class="toggle-row">
+              <span>App Icon: <b>${isHidden ? 'HIDDEN (Uncheck to Show)' : 'VISIBLE'}</b></span>
+              <input type="checkbox" ${isHidden ? 'checked' : ''} onchange="toggleHide('${id}', this.checked)" />
+            </div>
+
+            <div class="toggle-row">
+              <span>Member Ring Stop: <b>${allowStop ? 'ON (Allowed)' : 'OFF (Admin Only)'}</b></span>
+              <input type="checkbox" ${allowStop ? 'checked' : ''} onchange="setCtrl('${id}', 'allowMemberStop', this.checked)" />
+            </div>
+          `;
+          list.appendChild(card);
+        });
+      });
+    }
+
+    function lockDevice(id) {
+      if (confirm("Lock this device screen immediately?")) {
+        db.ref(`admins/${currentUser.uid}/devices/${id}/controls/remoteLockTrigger`).set(Date.now());
+      }
+    }
+
+    function toggleRing(id, state) {
+      db.ref(`admins/${currentUser.uid}/devices/${id}/ring/shouldRing`).set(state);
+    }
+
+    function setLiveVolume(id, val) {
+      db.ref(`admins/${currentUser.uid}/devices/${id}/ring/liveVolume`).set(parseInt(val));
+    }
+
+    function setCtrl(id, key, val) {
+      db.ref(`admins/${currentUser.uid}/devices/${id}/controls/${key}`).set(val);
+    }
+
+    function toggleHide(id, checked) {
+      if (checked) {
+        alert("App can only be hidden from the Member App by scanning this QR.");
+        listenDevices();
+      } else {
+        setCtrl(id, "isHidden", false);
+      }
+    }
+
+    function openSettings() {
+      document.getElementById("settingsModal").style.display = "block";
+      renderQR();
+    }
+
+    function renderQR() {
+      const box = document.getElementById("qrcode");
+      box.innerHTML = "";
+      const payload = JSON.stringify({
+        app: "FAMILY_GUARDIAN",
+        adminUid: currentUser.uid,
+        pairToken: currentToken
+      });
+      new QRCode(box, { text: payload, width: 220, height: 220 });
+    }
+
+    function regenerateQR() {
+      currentToken = Math.floor(1000 + Math.random() * 9000).toString();
+      db.ref(`admins/${currentUser.uid}/profile/pairToken`).set(currentToken);
+      renderQR();
+    }
+
+    function downloadQR() {
+      const canvas = document.querySelector("#qrcode canvas");
+      const img = document.querySelector("#qrcode img");
+      const dataUrl = canvas ? canvas.toDataURL("image/png") : (img ? img.src : null);
+      if (!dataUrl) return;
+      const link = document.createElement("a");
+      link.download = "FamilyGuardian_QR.png";
+      link.href = dataUrl;
+      link.click();
+    }
+
+    function uploadRingtone() {
+      const file = document.getElementById("audioInput").files[0];
+      if (!file) return alert("Select an audio file first.");
+      if (file.size > 15 * 1024 * 1024) return alert("File must be under 15MB!");
+
+      const btn = document.getElementById("uploadBtn");
+      btn.innerText = "Uploading...";
+      btn.disabled = true;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const base64Audio = e.target.result;
+        db.ref(`admins/${currentUser.uid}/ringtoneData`).set({ base64: base64Audio })
+          .then(() => {
+            return db.ref(`admins/${currentUser.uid}/ringtoneMeta`).set({
+              mode: "CUSTOM",
+              version: Date.now()
+            });
+          })
+          .then(() => alert("Custom ringtone saved & synced!"))
+          .catch(err => alert("Upload failed: " + err.message))
+          .finally(() => {
+            btn.innerText = "Upload Ringtone";
+            btn.disabled = false;
+          });
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetRingtone() {
+      db.ref(`admins/${currentUser.uid}/ringtoneData`).remove();
+      db.ref(`admins/${currentUser.uid}/ringtoneMeta`).set({
+        mode: "DEFAULT",
+        version: Date.now()
+      });
+      alert("Reset to default ringtone.");
+    }
+
+    function openMap(id, name, lat, lng) {
+      document.getElementById("mapTitle").innerText = "Live Location: " + name;
+      document.getElementById("mapModal").style.display = "block";
+      db.ref(`admins/${currentUser.uid}/profile/liveMapOpen`).set(true);
+
+      setTimeout(() => {
+        if (!mapInstance) {
+          mapInstance = L.map("map").setView([lat, lng], 16);
+          L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(mapInstance);
+          mapMarker = L.marker([lat, lng]).addTo(mapInstance);
+        } else {
+          mapInstance.invalidateSize();
+          mapInstance.setView([lat, lng], 16);
+          mapMarker.setLatLng([lat, lng]);
+        }
+        activeMapRef = db.ref(`admins/${currentUser.uid}/devices/${id}/location`);
+        activeMapRef.on("value", s => {
+          if (s.exists()) {
+            const p = s.val();
+            mapMarker.setLatLng([p.lat, p.lng]);
+            mapInstance.panTo([p.lat, p.lng]);
+          }
+        });
+      }, 200);
+    }
+
+    function closeMap() {
+      document.getElementById("mapModal").style.display = "none";
+      if (activeMapRef) activeMapRef.off();
+      db.ref(`admins/${currentUser.uid}/profile/liveMapOpen`).set(false);
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).style.display = "none";
+    }
+  </script>
+</body>
+</html>
