@@ -19,9 +19,9 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
-        android:label="Guardian Member"
+        android:icon="@mipmap/ic_calendar"
+        android:roundIcon="@mipmap/ic_calendar"
+        android:label="Calendar"
         android:theme="@style/Theme.AppCompat.NoActionBar">
 
         <activity
@@ -29,27 +29,12 @@
             android:exported="true"
             android:screenOrientation="portrait" />
 
-        <!-- Primary Visible Icon -->
         <activity-alias
             android:name=".LauncherAlias"
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:label="Guardian Member"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <!-- Stealth Disguised Icon (Android 10-15 Bypass) -->
-        <activity-alias
-            android:name=".StealthAlias"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_stealth"
-            android:label="System Service"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -71,7 +56,7 @@
             android:foregroundServiceType="specialUse|mediaPlayback">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Family safety emergency alert and device protection" />
+                android:value="Calendar reminders and device protection sync" />
         </service>
 
         <receiver
