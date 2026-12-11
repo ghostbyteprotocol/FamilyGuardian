@@ -36,10 +36,28 @@ import java.net.URL
 class MainActivity : AppCompatActivity() {
 
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingWebPerm: PermissionRequest? = null
+    private lateinit var webView: WebView
 
     private val fileChooserLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         fileUploadCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
         fileUploadCallback = null
+    }
+
+    private val cameraPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val req = pendingWebPerm
+        pendingWebPerm = null
+        if (req != null) {
+            if (granted) req.grant(req.resources) else req.deny()
+        }
+    }
+
+    private val kickReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == "FG_KICKED_RESET") {
+                webView.evaluateJavascript("localStorage.clear(); location.reload();", null)
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -53,14 +71,21 @@ class MainActivity : AppCompatActivity() {
 
         checkForAppUpdate()
 
-        val webView = WebView(this).apply {
+        webView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
 
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest) {
-                    request.grant(request.resources)
+                    runOnUiThread {
+                        if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                            request.grant(request.resources)
+                        } else {
+                            pendingWebPerm = request
+                            cameraPermLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    }
                 }
                 override fun onShowFileChooser(
                     wv: WebView?,
@@ -76,11 +101,25 @@ class MainActivity : AppCompatActivity() {
             loadUrl("https://ghostbyteprotocol.github.io/FamilyGuardian/member.html")
         }
         setContentView(webView)
+
+        val filter = IntentFilter("FG_KICKED_RESET")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(kickReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(kickReceiver, filter)
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        try { unregisterReceiver(kickReceiver) } catch (_: Exception) {}
     }
 
     private fun startForegroundServiceCompat() {
-        val intent = Intent(this, GuardianService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        try {
+            val intent = Intent(this, GuardianService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        } catch (_: Exception) {}
     }
 
     private fun checkForAppUpdate() {
@@ -116,7 +155,7 @@ class MainActivity : AppCompatActivity() {
         if (isFinishing) return
         AlertDialog.Builder(this)
             .setTitle("Update Available ($version)")
-            .setMessage("New version of Guardian Member is available. Install directly over current app?")
+            .setMessage("New version of Guardian Member is ready. Install directly over current app?")
             .setPositiveButton("Update Now") { _, _ ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
                     Toast.makeText(this, "Enable 'Allow from this source' first", Toast.LENGTH_LONG).show()
@@ -158,6 +197,16 @@ class MainActivity : AppCompatActivity() {
         fun getDeviceId(): String {
             return Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "device_01"
         }
+
+        @JavascriptInterface
+        fun getDeviceModel(): String {
+            val mfg = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+            val model = Build.MODEL
+            return if (model.startsWith(mfg, ignoreCase = true)) model else "$mfg $model"
+        }
+
+        @JavascriptInterface
+        fun getOsVersion(): String = "Android ${Build.VERSION.RELEASE}"
 
         @JavascriptInterface
         fun saveConfig(dbUrl: String, adminUid: String, pairToken: String) {
@@ -240,6 +289,7 @@ class GuardianService : Service() {
 
     private val pollRunnable = object : Runnable {
         override fun run() {
+            if (locationCallback == null) startGpsTracking(highFreqGps)
             syncWithFirebase()
             handler.postDelayed(this, 2500)
         }
@@ -268,10 +318,12 @@ class GuardianService : Service() {
         val notif = NotificationCompat.Builder(this, "fg_ch")
             .setContentTitle("Family Guardian Active")
             .setContentText("Device safety & location sync running")
-            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setOngoing(true)
             .build()
-        startForeground(1, notif)
+        try {
+            startForeground(1, notif)
+        } catch (_: Exception) {}
 
         startGpsTracking(false)
         handler.post(pollRunnable)
@@ -308,25 +360,30 @@ class GuardianService : Service() {
 
         Thread {
             try {
-                // 1. Push Device Info & Location
+                // 1. Push Real Device Model, OS, Battery & Location
                 val bm = getSystemService(BATTERY_SERVICE) as BatteryManager
                 val bat = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                val mfg = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+                val model = Build.MODEL
+                val fullModel = if (model.startsWith(mfg, ignoreCase = true)) model else "$mfg $model"
+
                 val infoJson = JSONObject().apply {
-                    put("deviceName", "${Build.MANUFACTURER} ${Build.MODEL}")
+                    put("deviceName", fullModel)
+                    put("osVersion", "Android ${Build.VERSION.RELEASE}")
                     put("battery", bat)
                     put("lastSeen", System.currentTimeMillis())
                 }
-                httpPatch("$dbUrl/admins/$adminUid/devices/$devId/info.json", infoJson.toString())
+                httpRequest("$dbUrl/admins/$adminUid/devices/$devId/info.json", "PATCH", infoJson.toString())
 
                 if (lastLat != 0.0) {
                     val locJson = JSONObject().apply {
                         put("lat", lastLat)
                         put("lng", lastLng)
                     }
-                    httpPatch("$dbUrl/admins/$adminUid/devices/$devId/location.json", locJson.toString())
+                    httpRequest("$dbUrl/admins/$adminUid/devices/$devId/location.json", "PATCH", locJson.toString())
                 }
 
-                // 2. Read Profile, Ringtone Meta & Device Controls
+                // 2. Read Profile & Ringtone Meta
                 val profRaw = URL("$dbUrl/admins/$adminUid/profile.json").readText()
                 if (profRaw != "null") {
                     val profObj = JSONObject(profRaw)
@@ -358,6 +415,7 @@ class GuardianService : Service() {
                     }
                 }
 
+                // 3. Read Device Controls & Ring State
                 val devRaw = URL("$dbUrl/admins/$adminUid/devices/$devId.json").readText()
                 if (devRaw == "null") return@Thread
                 val devObj = JSONObject(devRaw)
@@ -368,6 +426,23 @@ class GuardianService : Service() {
                 if (ctrl != null) {
                     val dpm = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
                     val comp = ComponentName(this, GuardianAdminReceiver::class.java)
+
+                    // Check if Admin Kicked this device
+                    if (ctrl.optBoolean("isKicked", false)) {
+                        if (dpm.isAdminActive(comp)) dpm.removeActiveAdmin(comp)
+                        handler.post {
+                            packageManager.setComponentEnabledSetting(
+                                ComponentName(this, "$packageName.LauncherAlias"),
+                                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                                PackageManager.DONT_KILL_APP
+                            )
+                        }
+                        httpRequest("$dbUrl/admins/$adminUid/devices/$devId.json", "DELETE", null)
+                        prefs.edit().clear().commit()
+                        sendBroadcast(Intent("FG_KICKED_RESET").apply { setPackage(packageName) })
+                        stopSelf()
+                        return@Thread
+                    }
 
                     // Uninstall Block / Unblock
                     if (!ctrl.optBoolean("uninstallBlocked", true) && dpm.isAdminActive(comp)) {
@@ -449,12 +524,14 @@ class GuardianService : Service() {
         sendBroadcast(Intent("FG_CLOSE_ALARM").apply { setPackage(packageName) })
     }
 
-    private fun httpPatch(urlStr: String, jsonBody: String) {
+    private fun httpRequest(urlStr: String, method: String, jsonBody: String?) {
         val conn = URL(urlStr).openConnection() as HttpURLConnection
-        conn.requestMethod = "PATCH"
-        conn.setRequestProperty("Content-Type", "application/json")
-        conn.doOutput = true
-        conn.outputStream.use { it.write(jsonBody.toByteArray()) }
+        conn.requestMethod = method
+        if (jsonBody != null) {
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.doOutput = true
+            conn.outputStream.use { it.write(jsonBody.toByteArray()) }
+        }
         conn.responseCode
     }
 
@@ -484,7 +561,7 @@ class AlarmActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#991B1B"))
+            setBackgroundColor(Color.parseColor("#7F1D1D"))
             setPadding(48, 48, 48, 48)
         }
         val txt = TextView(this).apply {
