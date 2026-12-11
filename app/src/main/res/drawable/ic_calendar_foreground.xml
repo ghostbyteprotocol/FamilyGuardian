@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Card Body -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,34 H80 A6,6 0 0,1 86,40 V76 A6,6 0 0,1 80,82 H28 A6,6 0 0,1 22,76 V40 A6,6 0 0,1 28,34 Z" />
+    <!-- Top Red/Coral Header -->
+    <path
+        android:fillColor="#EF4444"
+        android:pathData="M28,30 H80 A6,6 0 0,1 86,36 V46 H22 V36 A6,6 0 0,1 28,30 Z" />
+    <!-- Calendar Rings -->
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M37,24 H41 V34 H37 Z M67,24 H71 V34 H67 Z" />
+    <!-- Colorful Date Blocks -->
+    <path
+        android:fillColor="#3B82F6"
+        android:pathData="M31,53 H41 V61 H31 Z" />
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M49,53 H59 V61 H49 Z" />
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M67,53 H77 V61 H67 Z" />
+    <path
+        android:fillColor="#8B5CF6"
+        android:pathData="M31,66 H41 V74 H31 Z" />
+    <path
+        android:fillColor="#EC4899"
+        android:pathData="M49,66 H59 V74 H49 Z" />
+</vector>
