@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Family Guardian Admin</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Family Guardian • Command Center</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -11,75 +11,236 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <style>
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 16px; }
-    .center-box { max-width: 400px; margin: 18vh auto; text-align: center; background: #1e293b; padding: 32px 24px; border-radius: 18px; }
-    .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
-    .card { background: #1e293b; border-radius: 16px; padding: 18px; margin-bottom: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
-    .btn { border: none; padding: 12px 16px; border-radius: 10px; color: #fff; font-weight: 600; cursor: pointer; font-size: 14px; width: 100%; margin-top: 8px; }
-    .btn-blue { background: #2563eb; }
-    .btn-green { background: #16a34a; }
-    .btn-orange { background: #ea580c; }
-    .btn-red { background: #dc2626; }
-    .btn-gray { background: #334155; }
-    .btn-purple { background: #7c3aed; }
-    .row { display: flex; gap: 10px; }
-    .toggle-row { display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-top: 1px solid #334155; font-size: 14px; }
-    input[type="checkbox"] { width: 20px; height: 20px; accent-color: #2563eb; }
-    input[type="range"] { width: 100%; margin: 10px 0; accent-color: #16a34a; }
-    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 999; overflow-y: auto; padding: 20px; }
-    .modal-content { background: #1e293b; max-width: 420px; margin: 16px auto; padding: 20px; border-radius: 16px; text-align: center; }
-    #qrcode { background: #fff; padding: 14px; display: inline-block; border-radius: 12px; margin: 12px 0; }
-    #map { height: 320px; width: 100%; border-radius: 12px; margin-top: 10px; }
-    .badge-on { color: #4ade80; font-size: 12px; font-weight: 700; }
-    .badge-off { color: #f87171; font-size: 12px; font-weight: 700; }
+    :root {
+      --bg: #060913;
+      --card: rgba(17, 24, 39, 0.78);
+      --border: rgba(148, 163, 184, 0.14);
+      --primary: #3b82f6;
+      --accent: #06b6d4;
+      --green: #10b981;
+      --red: #ef4444;
+      --orange: #f97316;
+      --purple: #8b5cf6;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; font-family: 'Inter', system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top right, #0f172a, #060913 65%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px;
+    }
+    .glass {
+      background: var(--card);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .login-wrap {
+      max-width: 400px;
+      margin: 14vh auto;
+      padding: 36px 26px;
+      text-align: center;
+    }
+    .shield-badge {
+      width: 68px;
+      height: 68px;
+      margin: 0 auto 18px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, rgba(59,130,246,0.2), rgba(6,182,212,0.2));
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 24px rgba(6, 182, 212, 0.25);
+    }
+    .topbar {
+      max-width: 540px;
+      margin: 0 auto 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: -0.3px; }
+    .container { max-width: 540px; margin: 0 auto; }
+    .device-card { padding: 20px; margin-bottom: 16px; transition: transform 0.15s ease; }
+    .dev-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+    .dev-title { font-size: 17px; font-weight: 700; margin: 0 0 4px 0; color: #fff; }
+    .dev-sub { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .pill-on { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+    .pill-off { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .pulse { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: blink 1.4s infinite; }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .btn {
+      border: none;
+      padding: 12px 14px;
+      border-radius: 13px;
+      color: #fff;
+      font-weight: 600;
+      font-size: 13.5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .btn:active { transform: scale(0.98); opacity: 0.9; }
+    .btn-primary { background: linear-gradient(135deg, #2563eb, #0284c7); box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35); }
+    .btn-green { background: linear-gradient(135deg, #059669, #10b981); box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3); }
+    .btn-orange { background: linear-gradient(135deg, #ea580c, #f97316); box-shadow: 0 4px 14px rgba(249, 115, 22, 0.35); }
+    .btn-red { background: linear-gradient(135deg, #dc2626, #b91c1c); box-shadow: 0 4px 14px rgba(220, 38, 38, 0.3); }
+    .btn-purple { background: linear-gradient(135deg, #7c3aed, #6d28d9); }
+    .btn-ghost { background: rgba(51, 65, 85, 0.55); border: 1px solid var(--border); color: #e2e8f0; }
+    .btn-kick { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5; margin-top: 12px; }
+
+    .vol-box {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin: 12px 0;
+    }
+    .vol-head { display: flex; justify-content: space-between; font-size: 12.5px; color: #cbd5e1; margin-bottom: 6px; font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; }
+
+    .switch-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 11px 4px;
+      border-top: 1px solid rgba(148, 163, 184, 0.1);
+      font-size: 13.5px;
+    }
+    .switch-label span { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .toggle {
+      position: relative;
+      width: 46px;
+      height: 26px;
+      appearance: none;
+      background: #334155;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: 0.25s;
+      outline: none;
+    }
+    .toggle:checked { background: #2563eb; }
+    .toggle::before {
+      content: "";
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      top: 3px;
+      left: 3px;
+      background: #fff;
+      transition: 0.25s;
+    }
+    .toggle:checked::before { transform: translateX(20px); }
+
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.88);
+      backdrop-filter: blur(8px);
+      z-index: 999;
+      overflow-y: auto;
+      padding: 18px;
+    }
+    .modal-box { max-width: 420px; margin: 14px auto; padding: 24px; text-align: center; }
+    #qrcode { background: #fff; padding: 14px; display: inline-block; border-radius: 14px; margin: 12px 0; }
+    #map { height: 340px; width: 100%; border-radius: 14px; margin: 12px 0; border: 1px solid var(--border); }
+    .sec-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); margin: 18px 0 8px; text-align: left; }
   </style>
 </head>
 <body>
 
   <!-- Login Screen -->
-  <div id="loginView" class="center-box">
-    <h2 style="margin-top:0;">Family Guardian Admin</h2>
-    <p style="color:#94a3b8; font-size:14px;">Manage connected member devices, live location, and emergency ring alerts.</p>
-    <button class="btn btn-blue" onclick="loginWithGoogle()">Continue with Google</button>
+  <div id="loginView" class="glass login-wrap">
+    <div class="shield-badge">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        <circle cx="12" cy="11" r="2.5"/>
+      </svg>
+    </div>
+    <h2 style="margin:0 0 8px; font-size:23px;">Family Guardian</h2>
+    <p style="color:var(--muted); font-size:13.5px; line-height:1.5; margin-bottom:26px;">
+      Real-time family safety command center. Monitor live location, remote lock & emergency alarms.
+    </p>
+    <button class="btn btn-primary" onclick="loginWithGoogle()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"/></svg>
+      Continue with Google
+    </button>
   </div>
 
-  <!-- Main Dashboard -->
-  <div id="dashView" style="display:none; max-width:540px; margin:0 auto;">
-    <div class="topbar">
-      <h2 style="margin:0; font-size:20px;">Connected Devices</h2>
-      <button class="btn btn-gray" style="width:auto; margin:0;" onclick="openSettings()">Settings & QR</button>
+  <!-- Dashboard -->
+  <div id="dashView" style="display:none;">
+    <div class="glass topbar">
+      <div class="brand">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        Family Guardian
+      </div>
+      <button class="btn btn-ghost" style="width:auto; padding:8px 14px; font-size:12.5px;" onclick="openSettings()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><path d="M3 14h7v7H3z"/></svg>
+        QR & Settings
+      </button>
     </div>
-    <div id="deviceList"></div>
+
+    <div class="container" id="deviceList"></div>
   </div>
 
   <!-- Settings & QR Modal -->
   <div id="settingsModal" class="modal">
-    <div class="modal-content">
-      <h3 style="margin-top:0;">Admin Settings & Pair QR</h3>
+    <div class="glass modal-box">
+      <h3 style="margin:0 0 4px;">Admin Pairing QR</h3>
+      <p style="font-size:12px; color:var(--muted); margin:0 0 8px;">Scan or upload this QR in Member App to pair or hide icon.</p>
       <div id="qrcode"></div>
-      <p style="font-size:12px; color:#94a3b8;">Scan or upload this QR in Member App to pair or hide icon.</p>
-      <button class="btn btn-blue" onclick="downloadQR()">Save QR Image to Gallery</button>
-      <button class="btn btn-gray" onclick="regenerateQR()">Regenerate New QR</button>
 
-      <hr style="border-color:#334155; margin:16px 0;">
-      <label style="font-size:13px; display:block; margin-bottom:6px;">Upload Custom Ringtone (Max 15MB)</label>
-      <input type="file" id="audioInput" accept="audio/*" style="width:100%; margin-bottom:8px;" />
-      <button id="uploadBtn" class="btn btn-purple" onclick="uploadRingtone()">Upload Ringtone</button>
-      <button class="btn btn-gray" onclick="resetRingtone()">Reset to Default Ringtone</button>
+      <div class="grid-2">
+        <button class="btn btn-primary" onclick="downloadQR()">Save QR Image</button>
+        <button class="btn btn-ghost" onclick="regenerateQR()">New QR Code</button>
+      </div>
 
-      <hr style="border-color:#334155; margin:16px 0;">
-      <button class="btn btn-red" onclick="logoutAdmin()">Logout</button>
-      <button class="btn btn-gray" onclick="closeModal('settingsModal')">Close</button>
+      <div class="sec-title">Custom Emergency Ringtone (Max 15MB)</div>
+      <input type="file" id="audioInput" accept="audio/*" style="width:100%; font-size:12px; color:var(--muted); margin-bottom:8px;" />
+      <div class="grid-2">
+        <button id="uploadBtn" class="btn btn-purple" onclick="uploadRingtone()">Upload Audio</button>
+        <button class="btn btn-ghost" onclick="resetRingtone()">Reset Default</button>
+      </div>
+
+      <div class="sec-title">Account</div>
+      <div class="grid-2">
+        <button class="btn btn-red" onclick="logoutAdmin()">Logout</button>
+        <button class="btn btn-ghost" onclick="closeModal('settingsModal')">Close</button>
+      </div>
     </div>
   </div>
 
   <!-- Live Map Modal -->
   <div id="mapModal" class="modal">
-    <div class="modal-content">
-      <h3 id="mapTitle" style="margin-top:0;">Live Location</h3>
+    <div class="glass modal-box" style="max-width:480px;">
+      <h3 id="mapTitle" style="margin:0;">Live GPS Radar</h3>
       <div id="map"></div>
-      <button class="btn btn-gray" onclick="closeMap()">Close Map</button>
+      <button class="btn btn-ghost" onclick="closeMap()">Close Radar</button>
     </div>
   </div>
 
@@ -131,10 +292,7 @@
         if (!snap.exists()) {
           currentToken = Math.floor(1000 + Math.random() * 9000).toString();
           profRef.set({ pairToken: currentToken, liveMapOpen: false });
-          db.ref(`admins/${currentUser.uid}/ringtoneMeta`).set({
-            mode: "DEFAULT",
-            version: Date.now()
-          });
+          db.ref(`admins/${currentUser.uid}/ringtoneMeta`).set({ mode: "DEFAULT", version: Date.now() });
         } else {
           currentToken = snap.val().pairToken || "1000";
         }
@@ -147,12 +305,16 @@
         const list = document.getElementById("deviceList");
         list.innerHTML = "";
         if (!snap.exists()) {
-          list.innerHTML = `<div class="card" style="text-align:center; color:#94a3b8;">No devices paired yet.<br>Open <b>Settings & QR</b> to pair a member device.</div>`;
+          list.innerHTML = `<div class="glass device-card" style="text-align:center; color:var(--muted); padding:36px 20px;">
+            No member devices connected yet.<br><br>Tap <b>QR & Settings</b> above to pair a device.
+          </div>`;
           return;
         }
         snap.forEach(child => {
           const id = child.key;
           const d = child.val();
+          if (d.controls && d.controls.isKicked) return;
+
           const info = d.info || {};
           const ctrl = d.controls || {};
           const ring = d.ring || {};
@@ -164,54 +326,102 @@
           const allowStop = ctrl.allowMemberStop === true;
           const shouldRing = ring.shouldRing === true;
           const vol = ring.liveVolume !== undefined ? ring.liveVolume : 100;
+          const devName = info.deviceName || "Member Device";
+          const osInfo = info.osVersion ? ` • ${info.osVersion}` : "";
 
           const card = document.createElement("div");
-          card.className = "card";
+          card.className = "glass device-card";
           card.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <strong style="font-size:17px;">${info.deviceName || "Member Device"}</strong>
-              <span class="${isOnline ? 'badge-on' : 'badge-off'}">${isOnline ? '● ONLINE' : '● OFFLINE'} (${info.battery || 0}%)</span>
+            <div class="dev-header">
+              <div>
+                <h3 class="dev-title">${devName}</h3>
+                <div class="dev-sub">
+                  <span>🔋 ${info.battery || 0}%${osInfo}</span>
+                </div>
+              </div>
+              <span class="pill ${isOnline ? 'pill-on' : 'pill-off'}">
+                <span class="pulse"></span>${isOnline ? 'ONLINE' : 'OFFLINE'}
+              </span>
             </div>
 
-            <div class="row" style="margin-top:10px;">
-              <button class="btn btn-blue" onclick="openMap('${id}', '${info.deviceName || 'Device'}', ${loc.lat}, ${loc.lng})">Live Location</button>
-              <button class="btn btn-red" onclick="lockDevice('${id}')">Remote Lock</button>
+            <div class="grid-2">
+              <button class="btn btn-primary" onclick="openMap('${id}', '${devName.replace(/'/g, "")}', ${loc.lat}, ${loc.lng})">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                Live Location
+              </button>
+              <button class="btn btn-red" onclick="lockDevice('${id}', '${devName.replace(/'/g, "")}')">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                Remote Lock
+              </button>
             </div>
 
             <button class="btn ${shouldRing ? 'btn-orange' : 'btn-green'}" onclick="toggleRing('${id}', ${!shouldRing})">
-              ${shouldRing ? 'STOP RINGING (ACTIVE)' : 'RING DEVICE (FULL ALARM)'}
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              ${shouldRing ? 'STOP EMERGENCY RING' : 'RING DEVICE (FULL ALARM)'}
             </button>
 
-            <div style="margin-top:12px; font-size:13px;">
-              Live Ring Volume: <span id="volTxt_${id}">${vol}</span>%
+            <div class="vol-box">
+              <div class="vol-head">
+                <span>Live Alarm Volume Lock</span>
+                <span style="color:#34d399;"><span id="volTxt_${id}">${vol}</span>%</span>
+              </div>
               <input type="range" min="0" max="100" value="${vol}"
                 oninput="document.getElementById('volTxt_${id}').innerText=this.value"
                 onchange="setLiveVolume('${id}', this.value)" />
             </div>
 
-            <div class="toggle-row">
-              <span>Uninstall: <b>${uninstallBlocked ? 'BLOCKED' : 'UNBLOCKED'}</b></span>
-              <input type="checkbox" ${uninstallBlocked ? 'checked' : ''} onchange="setCtrl('${id}', 'uninstallBlocked', this.checked)" />
+            <div class="switch-row">
+              <div class="switch-label">
+                <b>Uninstall Protection</b>
+                <span>${uninstallBlocked ? 'Blocked on member phone' : 'Unblocked (Can uninstall)'}</span>
+              </div>
+              <input type="checkbox" class="toggle" ${uninstallBlocked ? 'checked' : ''} onchange="setCtrl('${id}', 'uninstallBlocked', this.checked)" />
             </div>
 
-            <div class="toggle-row">
-              <span>App Icon: <b>${isHidden ? 'HIDDEN (Uncheck to Show)' : 'VISIBLE'}</b></span>
-              <input type="checkbox" ${isHidden ? 'checked' : ''} onchange="toggleHide('${id}', this.checked)" />
+            <div class="switch-row">
+              <div class="switch-label">
+                <b>App Icon Visibility</b>
+                <span>${isHidden ? 'Hidden (Toggle off to Unhide)' : 'Visible on home screen'}</span>
+              </div>
+              <input type="checkbox" class="toggle" ${isHidden ? 'checked' : ''} onchange="toggleHide('${id}', this.checked)" />
             </div>
 
-            <div class="toggle-row">
-              <span>Member Ring Stop: <b>${allowStop ? 'ON (Allowed)' : 'OFF (Admin Only)'}</b></span>
-              <input type="checkbox" ${allowStop ? 'checked' : ''} onchange="setCtrl('${id}', 'allowMemberStop', this.checked)" />
+            <div class="switch-row">
+              <div class="switch-label">
+                <b>Allow Member to Stop Ring</b>
+                <span>${allowStop ? 'ON (Member can stop alarm)' : 'OFF (Only Admin can stop)'}</span>
+              </div>
+              <input type="checkbox" class="toggle" ${allowStop ? 'checked' : ''} onchange="setCtrl('${id}', 'allowMemberStop', this.checked)" />
             </div>
+
+            <button class="btn btn-kick" onclick="kickDevice('${id}', '${devName.replace(/'/g, "")}')">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="18" y1="8" x2="23" y2="13"/><line x1="23" y1="8" x2="18" y2="13"/></svg>
+              Kick & Disconnect Device
+            </button>
           `;
           list.appendChild(card);
         });
       });
     }
 
-    function lockDevice(id) {
-      if (confirm("Lock this device screen immediately?")) {
+    function lockDevice(id, name) {
+      if (confirm(`Lock ${name} screen immediately?`)) {
         db.ref(`admins/${currentUser.uid}/devices/${id}/controls/remoteLockTrigger`).set(Date.now());
+      }
+    }
+
+    function kickDevice(id, name) {
+      if (confirm(`Kick ${name}? This will unlink the device, unhide its icon, and disable uninstall protection.`)) {
+        const base = db.ref(`admins/${currentUser.uid}/devices/${id}/controls`);
+        base.update({
+          isKicked: true,
+          uninstallBlocked: false,
+          isHidden: false
+        }).then(() => {
+          setTimeout(() => {
+            db.ref(`admins/${currentUser.uid}/devices/${id}`).remove();
+          }, 4000);
+        });
       }
     }
 
@@ -229,7 +439,7 @@
 
     function toggleHide(id, checked) {
       if (checked) {
-        alert("App can only be hidden from the Member App by scanning this QR.");
+        alert("App can only be hidden from the Member App by scanning this Admin QR.");
         listenDevices();
       } else {
         setCtrl(id, "isHidden", false);
@@ -249,7 +459,7 @@
         adminUid: currentUser.uid,
         pairToken: currentToken
       });
-      new QRCode(box, { text: payload, width: 220, height: 220 });
+      new QRCode(box, { text: payload, width: 210, height: 210 });
     }
 
     function regenerateQR() {
@@ -280,18 +490,12 @@
 
       const reader = new FileReader();
       reader.onload = function(e) {
-        const base64Audio = e.target.result;
-        db.ref(`admins/${currentUser.uid}/ringtoneData`).set({ base64: base64Audio })
-          .then(() => {
-            return db.ref(`admins/${currentUser.uid}/ringtoneMeta`).set({
-              mode: "CUSTOM",
-              version: Date.now()
-            });
-          })
+        db.ref(`admins/${currentUser.uid}/ringtoneData`).set({ base64: e.target.result })
+          .then(() => db.ref(`admins/${currentUser.uid}/ringtoneMeta`).set({ mode: "CUSTOM", version: Date.now() }))
           .then(() => alert("Custom ringtone saved & synced!"))
           .catch(err => alert("Upload failed: " + err.message))
           .finally(() => {
-            btn.innerText = "Upload Ringtone";
+            btn.innerText = "Upload Audio";
             btn.disabled = false;
           });
       };
@@ -300,15 +504,12 @@
 
     function resetRingtone() {
       db.ref(`admins/${currentUser.uid}/ringtoneData`).remove();
-      db.ref(`admins/${currentUser.uid}/ringtoneMeta`).set({
-        mode: "DEFAULT",
-        version: Date.now()
-      });
-      alert("Reset to default ringtone.");
+      db.ref(`admins/${currentUser.uid}/ringtoneMeta`).set({ mode: "DEFAULT", version: Date.now() });
+      alert("Reset to default alarm tone.");
     }
 
     function openMap(id, name, lat, lng) {
-      document.getElementById("mapTitle").innerText = "Live Location: " + name;
+      document.getElementById("mapTitle").innerText = "Live GPS: " + name;
       document.getElementById("mapModal").style.display = "block";
       db.ref(`admins/${currentUser.uid}/profile/liveMapOpen`).set(true);
 
