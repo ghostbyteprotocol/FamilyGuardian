@@ -30,8 +30,11 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > guardian.jks
+            echo "HAS_SECRET=true" >> $GITHUB_ENV
           else
             keytool -genkeypair -v -keystore guardian.jks -keyalg RSA -keysize 2048 -validity 10000 -alias guardian -storepass ayan2026 -keypass ayan2026 -dname "CN=Ayan, OU=Dev, O=FamilyGuardian, L=Purulia, ST=WB, C=IN"
+            base64 -w 0 guardian.jks > keystore_secret.txt
+            echo "HAS_SECRET=false" >> $GITHUB_ENV
           fi
 
       - uses: gradle/actions/setup-gradle@v4
@@ -46,6 +49,13 @@ jobs:
         run: |
           gradle :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk Member-App.apk
+
+      - name: Save Keystore Artifact (If Secret Missing)
+        if: env.HAS_SECRET == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: copy-keystore-secret
+          path: keystore_secret.txt
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
