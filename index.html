@@ -4,8 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Family Guardian • Command Center</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -13,14 +11,8 @@
   <style>
     :root {
       --bg: #060913;
-      --card: rgba(17, 24, 39, 0.78);
+      --card: rgba(17, 24, 39, 0.82);
       --border: rgba(148, 163, 184, 0.14);
-      --primary: #3b82f6;
-      --accent: #06b6d4;
-      --green: #10b981;
-      --red: #ef4444;
-      --orange: #f97316;
-      --purple: #8b5cf6;
       --text: #f8fafc;
       --muted: #94a3b8;
     }
@@ -40,47 +32,26 @@
       border-radius: 20px;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     }
-    .login-wrap {
-      max-width: 400px;
-      margin: 14vh auto;
-      padding: 36px 26px;
-      text-align: center;
-    }
+    .login-wrap { max-width: 400px; margin: 14vh auto; padding: 36px 26px; text-align: center; }
     .shield-badge {
-      width: 68px;
-      height: 68px;
-      margin: 0 auto 18px;
-      border-radius: 20px;
+      width: 68px; height: 68px; margin: 0 auto 18px; border-radius: 20px;
       background: linear-gradient(135deg, rgba(59,130,246,0.2), rgba(6,182,212,0.2));
       border: 1px solid rgba(56, 189, 248, 0.35);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 0 24px rgba(6, 182, 212, 0.25);
+      display: flex; align-items: center; justify-content: center;
     }
     .topbar {
-      max-width: 540px;
-      margin: 0 auto 18px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 12px 16px;
+      max-width: 540px; margin: 0 auto 18px;
+      display: flex; justify-content: space-between; align-items: center; padding: 12px 16px;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: -0.3px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
     .container { max-width: 540px; margin: 0 auto; }
-    .device-card { padding: 20px; margin-bottom: 16px; transition: transform 0.15s ease; }
+    .device-card { padding: 20px; margin-bottom: 16px; }
     .dev-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
     .dev-title { font-size: 17px; font-weight: 700; margin: 0 0 4px 0; color: #fff; }
-    .dev-sub { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+    .dev-sub { font-size: 12px; color: var(--muted); }
     .pill {
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.4px;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
+      padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 5px;
     }
     .pill-on { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
     .pill-off { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
@@ -88,87 +59,58 @@
     @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
     .btn {
-      border: none;
-      padding: 12px 14px;
-      border-radius: 13px;
-      color: #fff;
-      font-weight: 600;
-      font-size: 13.5px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      width: 100%;
-      transition: opacity 0.15s, transform 0.1s;
+      border: none; padding: 12px 14px; border-radius: 13px; color: #fff; font-weight: 600;
+      font-size: 13.5px; cursor: pointer; display: inline-flex; align-items: center;
+      justify-content: center; gap: 8px; width: 100%; transition: transform 0.1s;
     }
-    .btn:active { transform: scale(0.98); opacity: 0.9; }
-    .btn-primary { background: linear-gradient(135deg, #2563eb, #0284c7); box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35); }
-    .btn-green { background: linear-gradient(135deg, #059669, #10b981); box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3); }
-    .btn-orange { background: linear-gradient(135deg, #ea580c, #f97316); box-shadow: 0 4px 14px rgba(249, 115, 22, 0.35); }
-    .btn-red { background: linear-gradient(135deg, #dc2626, #b91c1c); box-shadow: 0 4px 14px rgba(220, 38, 38, 0.3); }
+    .btn:active { transform: scale(0.98); }
+    .btn-sm { padding: 8px 6px; font-size: 11.5px; border-radius: 10px; }
+    .btn-primary { background: linear-gradient(135deg, #2563eb, #0284c7); }
+    .btn-green { background: linear-gradient(135deg, #059669, #10b981); }
+    .btn-orange { background: linear-gradient(135deg, #ea580c, #f97316); }
+    .btn-red { background: linear-gradient(135deg, #dc2626, #b91c1c); }
     .btn-purple { background: linear-gradient(135deg, #7c3aed, #6d28d9); }
     .btn-ghost { background: rgba(51, 65, 85, 0.55); border: 1px solid var(--border); color: #e2e8f0; }
     .btn-kick { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5; margin-top: 12px; }
 
+    .msg-input {
+      width: 100%; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.8); color: #fff; font-size: 13.5px; margin-bottom: 8px; outline: none;
+    }
+    .msg-input:focus { border-color: #38bdf8; }
+
     .vol-box {
-      background: rgba(15, 23, 42, 0.65);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 12px 14px;
-      margin: 12px 0;
+      background: rgba(15, 23, 42, 0.65); border: 1px solid var(--border);
+      border-radius: 14px; padding: 12px 14px; margin: 12px 0;
     }
     .vol-head { display: flex; justify-content: space-between; font-size: 12.5px; color: #cbd5e1; margin-bottom: 6px; font-weight: 600; }
     input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; }
 
     .switch-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 11px 4px;
-      border-top: 1px solid rgba(148, 163, 184, 0.1);
-      font-size: 13.5px;
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 11px 4px; border-top: 1px solid rgba(148, 163, 184, 0.1); font-size: 13.5px;
     }
     .switch-label span { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
     .toggle {
-      position: relative;
-      width: 46px;
-      height: 26px;
-      appearance: none;
-      background: #334155;
-      border-radius: 999px;
-      cursor: pointer;
-      transition: 0.25s;
-      outline: none;
+      position: relative; width: 46px; height: 26px; appearance: none;
+      background: #334155; border-radius: 999px; cursor: pointer; transition: 0.25s; outline: none;
     }
     .toggle:checked { background: #2563eb; }
     .toggle::before {
-      content: "";
-      position: absolute;
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      top: 3px;
-      left: 3px;
-      background: #fff;
-      transition: 0.25s;
+      content: ""; position: absolute; width: 20px; height: 20px;
+      border-radius: 50%; top: 3px; left: 3px; background: #fff; transition: 0.25s;
     }
     .toggle:checked::before { transform: translateX(20px); }
 
     .modal {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(2, 6, 23, 0.88);
-      backdrop-filter: blur(8px);
-      z-index: 999;
-      overflow-y: auto;
-      padding: 18px;
+      display: none; position: fixed; inset: 0; background: rgba(2, 6, 23, 0.9);
+      backdrop-filter: blur(8px); z-index: 999; overflow-y: auto; padding: 14px;
     }
-    .modal-box { max-width: 420px; margin: 14px auto; padding: 24px; text-align: center; }
+    .modal-box { max-width: 480px; margin: 10px auto; padding: 20px; text-align: center; }
     #qrcode { background: #fff; padding: 14px; display: inline-block; border-radius: 14px; margin: 12px 0; }
-    #map { height: 340px; width: 100%; border-radius: 14px; margin: 12px 0; border: 1px solid var(--border); }
+    #gmapFrame { width: 100%; height: 360px; border: 0; border-radius: 14px; background: #0f172a; }
     .sec-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); margin: 18px 0 8px; text-align: left; }
   </style>
 </head>
@@ -177,19 +119,13 @@
   <!-- Login Screen -->
   <div id="loginView" class="glass login-wrap">
     <div class="shield-badge">
-      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-        <circle cx="12" cy="11" r="2.5"/>
-      </svg>
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="11" r="2.5"/></svg>
     </div>
     <h2 style="margin:0 0 8px; font-size:23px;">Family Guardian</h2>
     <p style="color:var(--muted); font-size:13.5px; line-height:1.5; margin-bottom:26px;">
-      Real-time family safety command center. Monitor live location, remote lock & emergency alarms.
+      Real-time family safety command center. Google Maps satellite tracking, remote lock & emergency alarms.
     </p>
-    <button class="btn btn-primary" onclick="loginWithGoogle()">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"/></svg>
-      Continue with Google
-    </button>
+    <button class="btn btn-primary" onclick="loginWithGoogle()">Continue with Google</button>
   </div>
 
   <!-- Dashboard -->
@@ -199,18 +135,14 @@
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         Family Guardian
       </div>
-      <button class="btn btn-ghost" style="width:auto; padding:8px 14px; font-size:12.5px;" onclick="openSettings()">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><path d="M3 14h7v7H3z"/></svg>
-        QR & Settings
-      </button>
+      <button class="btn btn-ghost" style="width:auto; padding:8px 14px; font-size:12.5px;" onclick="openSettings()">QR & Settings</button>
     </div>
-
     <div class="container" id="deviceList"></div>
   </div>
 
   <!-- Settings & QR Modal -->
   <div id="settingsModal" class="modal">
-    <div class="glass modal-box">
+    <div class="glass modal-box" style="max-width:420px;">
       <h3 style="margin:0 0 4px;">Admin Pairing QR</h3>
       <p style="font-size:12px; color:var(--muted); margin:0 0 8px;">Scan or upload this QR in Member App to pair or hide icon.</p>
       <div id="qrcode"></div>
@@ -235,12 +167,25 @@
     </div>
   </div>
 
-  <!-- Live Map Modal -->
+  <!-- Google Maps Modal (Satellite / Hybrid / Terrain / Street) -->
   <div id="mapModal" class="modal">
-    <div class="glass modal-box" style="max-width:480px;">
-      <h3 id="mapTitle" style="margin:0;">Live GPS Radar</h3>
-      <div id="map"></div>
-      <button class="btn btn-ghost" onclick="closeMap()">Close Radar</button>
+    <div class="glass modal-box">
+      <h3 id="mapTitle" style="margin:0 0 4px;">Google Maps Live GPS</h3>
+      <p id="mapCoords" style="font-size:11.5px; color:var(--muted); margin:0 0 10px;">Waiting for GPS coordinates...</p>
+
+      <div class="grid-4">
+        <button class="btn btn-ghost btn-sm" onclick="setMapMode('k')">Satellite</button>
+        <button class="btn btn-ghost btn-sm" onclick="setMapMode('h')">Hybrid</button>
+        <button class="btn btn-ghost btn-sm" onclick="setMapMode('p')">Terrain</button>
+        <button class="btn btn-ghost btn-sm" onclick="setMapMode('m')">Street</button>
+      </div>
+
+      <iframe id="gmapFrame" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+
+      <div class="grid-2" style="margin-top:10px;">
+        <a id="openGmapsApp" href="#" target="_blank" class="btn btn-primary" style="text-decoration:none;">Open Google Maps App</a>
+        <button class="btn btn-ghost" onclick="closeMap()">Close Map</button>
+      </div>
     </div>
   </div>
 
@@ -261,9 +206,10 @@
 
     let currentUser = null;
     let currentToken = "1000";
-    let mapInstance = null;
-    let mapMarker = null;
     let activeMapRef = null;
+    let currentMapLat = 23.33;
+    let currentMapLng = 86.36;
+    let currentMapType = "k"; // k = Satellite by default
 
     function loginWithGoogle() {
       const provider = new firebase.auth.GoogleAuthProvider();
@@ -326,6 +272,7 @@
           const allowStop = ctrl.allowMemberStop === true;
           const shouldRing = ring.shouldRing === true;
           const vol = ring.liveVolume !== undefined ? ring.liveVolume : 100;
+          const savedMsg = ring.message || "";
           const devName = info.deviceName || "Member Device";
           const osInfo = info.osVersion ? ` • ${info.osVersion}` : "";
 
@@ -335,9 +282,7 @@
             <div class="dev-header">
               <div>
                 <h3 class="dev-title">${devName}</h3>
-                <div class="dev-sub">
-                  <span>🔋 ${info.battery || 0}%${osInfo}</span>
-                </div>
+                <div class="dev-sub">🔋 ${info.battery || 0}%${osInfo}</div>
               </div>
               <span class="pill ${isOnline ? 'pill-on' : 'pill-off'}">
                 <span class="pulse"></span>${isOnline ? 'ONLINE' : 'OFFLINE'}
@@ -346,17 +291,19 @@
 
             <div class="grid-2">
               <button class="btn btn-primary" onclick="openMap('${id}', '${devName.replace(/'/g, "")}', ${loc.lat}, ${loc.lng})">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                Live Location
+                Google Maps GPS
               </button>
               <button class="btn btn-red" onclick="lockDevice('${id}', '${devName.replace(/'/g, "")}')">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                 Remote Lock
               </button>
             </div>
 
+            <input type="text" id="ringMsg_${id}" class="msg-input"
+              placeholder="Custom message to show on screen during ring..."
+              value="${savedMsg.replace(/"/g, '&quot;')}"
+              onchange="updateRingMsg('${id}', this.value)" />
+
             <button class="btn ${shouldRing ? 'btn-orange' : 'btn-green'}" onclick="toggleRing('${id}', ${!shouldRing})">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
               ${shouldRing ? 'STOP EMERGENCY RING' : 'RING DEVICE (FULL ALARM)'}
             </button>
 
@@ -372,16 +319,16 @@
 
             <div class="switch-row">
               <div class="switch-label">
-                <b>Uninstall Protection</b>
-                <span>${uninstallBlocked ? 'Blocked on member phone' : 'Unblocked (Can uninstall)'}</span>
+                <b>Uninstall & Force-Stop Block</b>
+                <span>${uninstallBlocked ? 'Blocked via Accessibility + Admin' : 'Unblocked (Can uninstall)'}</span>
               </div>
               <input type="checkbox" class="toggle" ${uninstallBlocked ? 'checked' : ''} onchange="setCtrl('${id}', 'uninstallBlocked', this.checked)" />
             </div>
 
             <div class="switch-row">
               <div class="switch-label">
-                <b>App Icon Visibility</b>
-                <span>${isHidden ? 'Hidden (Toggle off to Unhide)' : 'Visible on home screen'}</span>
+                <b>Stealth App Hide</b>
+                <span>${isHidden ? 'Hidden as System Service (Toggle off to Show)' : 'Visible as Guardian Member'}</span>
               </div>
               <input type="checkbox" class="toggle" ${isHidden ? 'checked' : ''} onchange="toggleHide('${id}', this.checked)" />
             </div>
@@ -395,7 +342,6 @@
             </div>
 
             <button class="btn btn-kick" onclick="kickDevice('${id}', '${devName.replace(/'/g, "")}')">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="18" y1="8" x2="23" y2="13"/><line x1="23" y1="8" x2="18" y2="13"/></svg>
               Kick & Disconnect Device
             </button>
           `;
@@ -411,9 +357,8 @@
     }
 
     function kickDevice(id, name) {
-      if (confirm(`Kick ${name}? This will unlink the device, unhide its icon, and disable uninstall protection.`)) {
-        const base = db.ref(`admins/${currentUser.uid}/devices/${id}/controls`);
-        base.update({
+      if (confirm(`Kick ${name}? This will unlink the device, restore its icon, and disable uninstall protection.`)) {
+        db.ref(`admins/${currentUser.uid}/devices/${id}/controls`).update({
           isKicked: true,
           uninstallBlocked: false,
           isHidden: false
@@ -425,8 +370,17 @@
       }
     }
 
+    function updateRingMsg(id, msg) {
+      db.ref(`admins/${currentUser.uid}/devices/${id}/ring/message`).set(msg.trim());
+    }
+
     function toggleRing(id, state) {
-      db.ref(`admins/${currentUser.uid}/devices/${id}/ring/shouldRing`).set(state);
+      const msgInput = document.getElementById(`ringMsg_${id}`);
+      const customMsg = msgInput ? msgInput.value.trim() : "";
+      db.ref(`admins/${currentUser.uid}/devices/${id}/ring`).update({
+        shouldRing: state,
+        message: customMsg
+      });
     }
 
     function setLiveVolume(id, val) {
@@ -508,30 +462,37 @@
       alert("Reset to default alarm tone.");
     }
 
+    function refreshGoogleMapFrame() {
+      const frame = document.getElementById("gmapFrame");
+      frame.src = `https://maps.google.com/maps?q=${currentMapLat},${currentMapLng}&t=${currentMapType}&z=18&output=embed`;
+      document.getElementById("mapCoords").innerText = `Lat: ${currentMapLat.toFixed(6)}, Lng: ${currentMapLng.toFixed(6)}`;
+      document.getElementById("openGmapsApp").href = `https://www.google.com/maps/search/?api=1&query=${currentMapLat},${currentMapLng}`;
+    }
+
+    function setMapMode(mode) {
+      currentMapType = mode;
+      refreshGoogleMapFrame();
+    }
+
     function openMap(id, name, lat, lng) {
-      document.getElementById("mapTitle").innerText = "Live GPS: " + name;
+      currentMapLat = lat || 23.33;
+      currentMapLng = lng || 86.36;
+      document.getElementById("mapTitle").innerText = "Google Maps: " + name;
       document.getElementById("mapModal").style.display = "block";
       db.ref(`admins/${currentUser.uid}/profile/liveMapOpen`).set(true);
+      refreshGoogleMapFrame();
 
-      setTimeout(() => {
-        if (!mapInstance) {
-          mapInstance = L.map("map").setView([lat, lng], 16);
-          L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(mapInstance);
-          mapMarker = L.marker([lat, lng]).addTo(mapInstance);
-        } else {
-          mapInstance.invalidateSize();
-          mapInstance.setView([lat, lng], 16);
-          mapMarker.setLatLng([lat, lng]);
-        }
-        activeMapRef = db.ref(`admins/${currentUser.uid}/devices/${id}/location`);
-        activeMapRef.on("value", s => {
-          if (s.exists()) {
-            const p = s.val();
-            mapMarker.setLatLng([p.lat, p.lng]);
-            mapInstance.panTo([p.lat, p.lng]);
+      activeMapRef = db.ref(`admins/${currentUser.uid}/devices/${id}/location`);
+      activeMapRef.on("value", s => {
+        if (s.exists()) {
+          const p = s.val();
+          if (Math.abs(p.lat - currentMapLat) > 0.00005 || Math.abs(p.lng - currentMapLng) > 0.00005) {
+            currentMapLat = p.lat;
+            currentMapLng = p.lng;
+            refreshGoogleMapFrame();
           }
-        });
-      }, 200);
+        }
+      });
     }
 
     function closeMap() {
