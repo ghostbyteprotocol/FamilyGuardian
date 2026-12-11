@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Family Guardian Member</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 18px; }
+    .box { max-width: 440px; margin: 16px auto; background: #1e293b; padding: 24px; border-radius: 16px; box-shadow: 0 4px 14px rgba(0,0,0,0.35); }
+    .btn { border: none; padding: 13px; border-radius: 12px; color: #fff; font-weight: 600; cursor: pointer; font-size: 14px; width: 100%; margin-top: 10px; display: block; text-align: center; }
+    .btn-blue { background: #2563eb; }
+    .btn-green { background: #16a34a; }
+    .btn-red { background: #dc2626; }
+    .btn-purple { background: #7c3aed; }
+    .btn-gray { background: #334155; }
+    #reader, #hideReader { width: 100%; margin-top: 14px; border-radius: 12px; overflow: hidden; }
+  </style>
+</head>
+<body>
+
+  <!-- 1. Pairing Screen -->
+  <div id="pairView" class="box" style="text-align:center;">
+    <h2 style="margin-top:0;">Pair with Admin QR</h2>
+    <p style="color:#94a3b8; font-size:13px;">Scan the Admin QR code using camera or upload the saved QR image from gallery.</p>
+    <button class="btn btn-blue" onclick="startCameraScan('PAIR')">Open Camera Scanner</button>
+    <label class="btn btn-gray">
+      Upload QR Image from Gallery
+      <input type="file" accept="image/*" style="display:none;" onchange="scanImageFile(this, 'PAIR')" />
+    </label>
+    <div id="reader"></div>
+  </div>
+
+  <!-- 2. Paired Setup & Stealth Hide Screen -->
+  <div id="setupView" class="box" style="display:none;">
+    <h2 style="margin-top:0;">Device Protection Setup</h2>
+    <p style="color:#4ade80; font-size:13px; margin-bottom:16px;">● Linked to Family Guardian Admin</p>
+
+    <button class="btn btn-blue" onclick="callNative('requestPermissions')">1. Grant Location & Overlay Permissions</button>
+    <button class="btn btn-red" onclick="callNative('requestDeviceAdmin')">2. Enable Uninstall Block & Remote Lock</button>
+    <button class="btn btn-green" onclick="callNative('requestBattery')">3. Allow Background Running</button>
+
+    <hr style="border-color:#334155; margin:22px 0;">
+    <h3 style="margin:0 0 6px 0; font-size:16px;">Stealth Mode</h3>
+    <p style="color:#94a3b8; font-size:12px;">Hide this app icon from home screen. Only Admin can unhide it.</p>
+
+    <button class="btn btn-purple" onclick="startCameraScan('HIDE')">Hide App (Scan Admin QR)</button>
+    <label class="btn btn-gray">
+      Hide App (Upload Admin QR Image)
+      <input type="file" accept="image/*" style="display:none;" onchange="scanImageFile(this, 'HIDE')" />
+    </label>
+    <div id="hideReader"></div>
+  </div>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyA9J7yRq5B6DZUIoEWbomWDOerODPeL3pY",
+      authDomain: "familyguardian-758c6.firebaseapp.com",
+      databaseURL: "https://familyguardian-758c6-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "familyguardian-758c6",
+      storageBucket: "familyguardian-758c6.firebasestorage.app",
+      messagingSenderId: "844364614192",
+      appId: "1:844364614192:web:6d3aed901cc25ae2763bf5"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let activeScanner = null;
+    const savedAdminUid = localStorage.getItem("adminUid");
+    const savedToken = localStorage.getItem("pairToken");
+
+    function getDeviceId() {
+      if (window.Android && Android.getDeviceId) {
+        return Android.getDeviceId();
+      }
+      let webId = localStorage.getItem("webDeviceId");
+      if (!webId) {
+        webId = "device_" + Math.random().toString(36).substring(2, 10);
+        localStorage.setItem("webDeviceId", webId);
+      }
+      return webId;
+    }
+
+    if (savedAdminUid && savedToken) {
+      document.getElementById("pairView").style.display = "none";
+      document.getElementById("setupView").style.display = "block";
+      if (window.Android && Android.saveConfig) {
+        Android.saveConfig(firebaseConfig.databaseURL, savedAdminUid, savedToken);
+      }
+    }
+
+    function callNative(fnName) {
+      if (window.Android && Android[fnName]) {
+        Android[fnName]();
+      } else {
+        alert("This hardware permission will activate once we install the Member APK in Step 3!");
+      }
+    }
+
+    async function stopScannerSafe() {
+      if (activeScanner) {
+        try { await activeScanner.stop(); } catch (_) {}
+        try { activeScanner.clear(); } catch (_) {}
+        activeScanner = null;
+      }
+    }
+
+    async function startCameraScan(mode) {
+      await stopScannerSafe();
+      const targetId = mode === "PAIR" ? "reader" : "hideReader";
+      activeScanner = new Html5Qrcode(targetId);
+      activeScanner.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: 220 },
+        async decodedText => {
+          await stopScannerSafe();
+          handleQrPayload(decodedText, mode);
+        },
+        () => {}
+      ).catch(err => alert("Camera error: " + err));
+    }
+
+    async function scanImageFile(input, mode) {
+      const file = input.files[0];
+      if (!file) return;
+      await stopScannerSafe();
+      const targetId = mode === "PAIR" ? "reader" : "hideReader";
+      const fileQr = new Html5Qrcode(targetId);
+      fileQr.scanFile(file, false)
+        .then(decodedText => handleQrPayload(decodedText, mode))
+        .catch(() => alert("Could not read QR from image! Select the exact Guardian QR."));
+    }
+
+    function handleQrPayload(raw, mode) {
+      try {
+        const data = JSON.parse(raw);
+        if (data.app !== "FAMILY_GUARDIAN") return alert("Not a valid Guardian QR!");
+
+        if (mode === "PAIR") {
+          db.ref(`admins/${data.adminUid}/profile/pairToken`).once("value").then(snap => {
+            if (snap.val() === data.pairToken) {
+              localStorage.setItem("adminUid", data.adminUid);
+              localStorage.setItem("pairToken", data.pairToken);
+
+              const deviceId = getDeviceId();
+              const devRef = db.ref(`admins/${data.adminUid}/devices/${deviceId}`);
+
+              devRef.child("info").set({
+                deviceName: navigator.userAgent.includes("Android") ? "Android Member Phone" : "Member Device",
+                battery: 100,
+                lastSeen: Date.now()
+              });
+              devRef.child("controls").set({
+                uninstallBlocked: true,
+                isHidden: false,
+                allowMemberStop: false,
+                remoteLockTrigger: 0
+              });
+              devRef.child("ring").set({
+                shouldRing: false,
+                liveVolume: 100
+              });
+
+              if (window.Android && Android.saveConfig) {
+                Android.saveConfig(firebaseConfig.databaseURL, data.adminUid, data.pairToken);
+              }
+              alert("Paired successfully!");
+              location.reload();
+            } else {
+              alert("QR expired! Regenerate QR in Admin App.");
+            }
+          });
+        } else if (mode === "HIDE") {
+          if (data.adminUid === savedAdminUid && data.pairToken === savedToken) {
+            const deviceId = getDeviceId();
+            db.ref(`admins/${savedAdminUid}/devices/${deviceId}/controls/isHidden`).set(true);
+            callNative("hideApp");
+          } else {
+            alert("QR does not match paired Admin!");
+          }
+        }
+      } catch (e) {
+        alert("Invalid QR format.");
+      }
+    }
+  </script>
+</body>
+</html>
