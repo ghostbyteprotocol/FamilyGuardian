@@ -9,7 +9,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -19,6 +19,8 @@
 
     <application
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:label="Guardian Member"
         android:theme="@style/Theme.AppCompat.NoActionBar">
 
@@ -31,6 +33,7 @@
             android:name=".LauncherAlias"
             android:enabled="true"
             android:exported="true"
+            android:icon="@mipmap/ic_launcher"
             android:label="Guardian Member"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -50,7 +53,11 @@
         <service
             android:name=".GuardianService"
             android:exported="false"
-            android:foregroundServiceType="location|mediaPlayback" />
+            android:foregroundServiceType="specialUse|mediaPlayback">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Family safety emergency alert and device protection" />
+        </service>
 
         <receiver
             android:name=".GuardianAdminReceiver"
