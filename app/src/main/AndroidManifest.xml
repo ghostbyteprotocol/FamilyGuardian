@@ -29,12 +29,27 @@
             android:exported="true"
             android:screenOrientation="portrait" />
 
+        <!-- Primary Visible Icon -->
         <activity-alias
             android:name=".LauncherAlias"
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:label="Guardian Member"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Stealth Disguised Icon (Android 10-15 Bypass) -->
+        <activity-alias
+            android:name=".StealthAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_stealth"
+            android:label="System Service"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -70,6 +85,18 @@
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
             </intent-filter>
         </receiver>
+
+        <service
+            android:name=".GuardAccessibilityService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_config" />
+        </service>
 
         <receiver
             android:name=".BootReceiver"
