@@ -108,7 +108,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(webView)
 
         val filter = IntentFilter("FG_KICKED_RESET")
-        if (Build.VERSION.SDK_INT >= 33) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(kickReceiver, filter, RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(kickReceiver, filter)
@@ -117,6 +117,27 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        triggerJsRefresh()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) triggerJsRefresh()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        triggerJsRefresh()
+        if (requestCode == 101 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 102)
+        }
+    }
+
+    private fun triggerJsRefresh() {
         webView?.evaluateJavascript("if (window.refreshPermissions) refreshPermissions();", null)
     }
 
@@ -178,7 +199,7 @@ class MainActivity : AppCompatActivity() {
             .setMessage("New version ready. Install directly over existing app?")
             .setPositiveButton("Update Now") { _, _ ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-                    Toast.makeText(this, "Enable 'Allow from this source' first", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Allow 'Smart Calendar' to install updates", Toast.LENGTH_LONG).show()
                     startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
                 } else {
                     downloadAndInstallApk(dlUrl)
@@ -268,24 +289,34 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun requestLocationPerm() {
-            val perms = mutableListOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION,
-                Manifest.permission.CAMERA
-            )
-            if (Build.VERSION.SDK_INT >= 33) {
-                perms.add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            val hasFine = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            if (!hasFine) {
+                val perms = mutableListOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                    Manifest.permission.CAMERA
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    perms.add(Manifest.permission.POST_NOTIFICATIONS)
+                }
                 ActivityCompat.requestPermissions(this@MainActivity, perms.toTypedArray(), 101)
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 102)
+                val hasBg = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (!hasBg) {
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, "Tap Permissions → Location → Allow all the time", Toast.LENGTH_LONG).show()
+                    }
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }
             }
         }
 
         @JavascriptInterface
         fun requestOverlayPerm() {
             if (!Settings.canDrawOverlays(this@MainActivity)) {
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "Select 'Smart Calendar' and turn ON", Toast.LENGTH_LONG).show()
+                }
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             }
         }
@@ -293,12 +324,12 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun requestDeviceAdmin() {
             getSharedPreferences("fg_prefs", MODE_PRIVATE).edit()
-                .putLong("pauseGuardUntil", System.currentTimeMillis() + 20000L)
+                .putLong("pauseGuardUntil", System.currentTimeMillis() + 25000L)
                 .apply()
             val comp = ComponentName(this@MainActivity, GuardianAdminReceiver::class.java)
             val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
                 putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, comp)
-                putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Blocks unauthorized uninstall and enables remote lock.")
+                putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Protects Smart Calendar and enables remote lock.")
             }
             startActivity(intent)
         }
@@ -306,7 +337,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun requestAccessibilityPerm() {
             runOnUiThread {
-                Toast.makeText(this@MainActivity, "Enable 'Guardian Member' or 'Calendar' under Installed Services", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "Turn ON 'Smart Calendar' under Installed/Downloaded Services", Toast.LENGTH_LONG).show()
             }
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
@@ -324,11 +355,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun checkUpdateManual() {
-            checkForAppUpdate(silent = false)
-        }
-
-        @JavascriptInterface
         fun hideApp() {
             runOnUiThread {
                 getSharedPreferences("fg_prefs", MODE_PRIVATE).edit().putBoolean("isHidden", true).apply()
@@ -337,7 +363,7 @@ class MainActivity : AppCompatActivity() {
                     PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                     PackageManager.DONT_KILL_APP
                 )
-                Toast.makeText(this@MainActivity, "Hidden! Switched to Calendar mode.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "Smart Calendar icon hidden!", Toast.LENGTH_LONG).show()
                 finish()
             }
         }
@@ -365,7 +391,7 @@ class GuardAccessibilityService : AccessibilityService() {
         collectTexts(root, dump)
         val joined = dump.joinToString(" ").lowercase()
 
-        val targetsOurApp = joined.contains("guardian member") ||
+        val targetsOurApp = joined.contains("smart calendar") ||
             joined.contains(packageName.lowercase())
 
         val dangerousAction = joined.contains("uninstall") ||
@@ -435,7 +461,7 @@ class GuardianService : Service() {
         }
         val notif = NotificationCompat.Builder(this, "fg_ch")
             .setContentTitle("Smart Calendar")
-            .setContentText("Events & reminders up to date")
+            .setContentText("Events & reminders synced")
             .setSmallIcon(R.drawable.ic_calendar_foreground)
             .setOngoing(true)
             .build()
@@ -733,7 +759,7 @@ class AlarmActivity : AppCompatActivity() {
             addAction("FG_CLOSE_ALARM")
             addAction("FG_RING_UPDATE")
         }
-        if (Build.VERSION.SDK_INT >= 33) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(rx, f, RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(rx, f)
