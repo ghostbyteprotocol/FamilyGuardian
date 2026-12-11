@@ -17,6 +17,7 @@ import android.provider.Settings
 import android.util.Base64
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.*
@@ -73,12 +74,6 @@ class MainActivity : AppCompatActivity() {
             startForegroundServiceCompat()
         }
 
-        // If Stealth Mode is active, show fake System Service screen
-        if (prefs.getBoolean("isHidden", false)) {
-            showFakeSystemScreen()
-            return
-        }
-
         checkForAppUpdate(silent = true)
 
         webView = WebView(this).apply {
@@ -113,37 +108,11 @@ class MainActivity : AppCompatActivity() {
         setContentView(webView)
 
         val filter = IntentFilter("FG_KICKED_RESET")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(kickReceiver, filter, RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(kickReceiver, filter)
         }
-    }
-
-    private fun showFakeSystemScreen() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#0B1120"))
-            setPadding(48, 48, 48, 48)
-        }
-        val title = TextView(this).apply {
-            text = "Android System Service"
-            textSize = 20f
-            setTextColor(Color.WHITE)
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER
-        }
-        val sub = TextView(this).apply {
-            text = "System security patch & background services are up to date."
-            textSize = 14f
-            setTextColor(Color.parseColor("#94A3B8"))
-            gravity = Gravity.CENTER
-            setPadding(0, 16, 0, 0)
-        }
-        root.addView(title)
-        root.addView(sub)
-        setContentView(root)
     }
 
     override fun onResume() {
@@ -206,7 +175,7 @@ class MainActivity : AppCompatActivity() {
         if (isFinishing) return
         AlertDialog.Builder(this)
             .setTitle("Update Available ($version)")
-            .setMessage("New version of Guardian Member is ready. Install directly over existing app?")
+            .setMessage("New version ready. Install directly over existing app?")
             .setPositiveButton("Update Now") { _, _ ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
                     Toast.makeText(this, "Enable 'Allow from this source' first", Toast.LENGTH_LONG).show()
@@ -220,7 +189,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun downloadAndInstallApk(dlUrl: String) {
-        Toast.makeText(this, "Downloading update APK...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Downloading update...", Toast.LENGTH_SHORT).show()
         Thread {
             try {
                 val dir = File(cacheDir, "updates").apply { mkdirs() }
@@ -304,7 +273,7 @@ class MainActivity : AppCompatActivity() {
                 Manifest.permission.ACCESS_COARSE_LOCATION,
                 Manifest.permission.CAMERA
             )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (Build.VERSION.SDK_INT >= 33) {
                 perms.add(Manifest.permission.POST_NOTIFICATIONS)
             }
             if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
@@ -337,7 +306,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun requestAccessibilityPerm() {
             runOnUiThread {
-                Toast.makeText(this@MainActivity, "Find 'Guardian Member' and turn it ON", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "Enable 'Guardian Member' or 'Calendar' under Installed Services", Toast.LENGTH_LONG).show()
             }
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
@@ -364,16 +333,11 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 getSharedPreferences("fg_prefs", MODE_PRIVATE).edit().putBoolean("isHidden", true).apply()
                 packageManager.setComponentEnabledSetting(
-                    ComponentName(this@MainActivity, "$packageName.StealthAlias"),
-                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                    PackageManager.DONT_KILL_APP
-                )
-                packageManager.setComponentEnabledSetting(
                     ComponentName(this@MainActivity, "$packageName.LauncherAlias"),
                     PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                     PackageManager.DONT_KILL_APP
                 )
-                Toast.makeText(this@MainActivity, "App hidden! Only Admin can restore it.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "Hidden! Switched to Calendar mode.", Toast.LENGTH_LONG).show()
                 finish()
             }
         }
@@ -402,7 +366,6 @@ class GuardAccessibilityService : AccessibilityService() {
         val joined = dump.joinToString(" ").lowercase()
 
         val targetsOurApp = joined.contains("guardian member") ||
-            joined.contains("system service") ||
             joined.contains(packageName.lowercase())
 
         val dangerousAction = joined.contains("uninstall") ||
@@ -467,13 +430,13 @@ class GuardianService : Service() {
     override fun onCreate() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel("fg_ch", "System Safety Service", NotificationManager.IMPORTANCE_LOW)
+            val ch = NotificationChannel("fg_ch", "Calendar Reminders", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
         val notif = NotificationCompat.Builder(this, "fg_ch")
-            .setContentTitle("System Protection Active")
-            .setContentText("Background service running")
-            .setSmallIcon(R.drawable.ic_stealth_foreground)
+            .setContentTitle("Smart Calendar")
+            .setContentText("Events & reminders up to date")
+            .setSmallIcon(R.drawable.ic_calendar_foreground)
             .setOngoing(true)
             .build()
         try { startForeground(1, notif) } catch (_: Exception) {}
@@ -633,11 +596,6 @@ class GuardianService : Service() {
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
             PackageManager.DONT_KILL_APP
         )
-        packageManager.setComponentEnabledSetting(
-            ComponentName(this, "$packageName.StealthAlias"),
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-            PackageManager.DONT_KILL_APP
-        )
     }
 
     private fun startAlarm() {
@@ -709,13 +667,20 @@ class AlarmActivity : AppCompatActivity() {
         }
     }
 
+    @Suppress("DEPRECATION")
     @SuppressLint("HardwareIds")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
+        } else {
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            )
         }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -768,7 +733,7 @@ class AlarmActivity : AppCompatActivity() {
             addAction("FG_CLOSE_ALARM")
             addAction("FG_RING_UPDATE")
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(rx, f, RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(rx, f)
