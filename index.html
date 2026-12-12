@@ -161,9 +161,9 @@
 
       <div class="sec-title">Auto-Kick Inactive / Uninstalled Device</div>
       <select id="autoKickSelect" class="select-box" onchange="saveAutoKickSetting(this.value)">
-        <option value="0">Disabled (Never Auto-Kick on Screen Off)</option>
+        <option value="0">Disabled (Never Auto-Kick)</option>
+        <option value="60000">1 Minute (Uninstalled / Offline)</option>
         <option value="300000">5 Minutes Offline</option>
-        <option value="900000">15 Minutes Offline</option>
         <option value="3600000">1 Hour Offline</option>
         <option value="86400000">24 Hours Offline</option>
       </select>
@@ -268,16 +268,11 @@
         } else {
           const val = snap.val();
           currentToken = val.pairToken || "1000";
-          const savedKick = Number(val.autoKickMs || 0);
-          if (savedKick > 0 && savedKick < 300000) {
-            autoKickMs = 0;
-            profRef.child("autoKickMs").set(0);
-          } else {
-            autoKickMs = savedKick;
-          }
+          autoKickMs = Number(val.autoKickMs || 0);
         }
         document.getElementById("autoKickSelect").value = String(autoKickMs);
         listenDevices();
+        setInterval(renderDeviceCards, 4000);
         setInterval(checkAutoKickDeadDevices, 5000);
       });
     }
@@ -303,98 +298,101 @@
 
     function listenDevices() {
       db.ref(`admins/${currentUser.uid}/devices`).on("value", snap => {
-        const list = document.getElementById("deviceList");
-        list.innerHTML = "";
         cachedDevices = snap.val() || {};
+        renderDeviceCards();
+      });
+    }
 
-        if (!snap.exists()) {
-          list.innerHTML = `<div class="glass device-card" style="text-align:center; color:var(--muted); padding:36px 20px;">
-            No member devices connected yet.<br><br>Tap <b>QR & Settings</b> above to pair a device.
-          </div>`;
-          return;
-        }
-        snap.forEach(child => {
-          const id = child.key;
-          const d = child.val();
-          if (d.controls && d.controls.isKicked) return;
+    function renderDeviceCards() {
+      const list = document.getElementById("deviceList");
+      if (!list) return;
+      list.innerHTML = "";
 
-          const info = d.info || {};
-          const ctrl = d.controls || {};
-          const ring = d.ring || {};
-          const loc = d.location || { lat: 23.33, lng: 86.36 };
+      const entries = Object.entries(cachedDevices).filter(([_, d]) => !(d.controls && d.controls.isKicked));
+      if (entries.length === 0) {
+        list.innerHTML = `<div class="glass device-card" style="text-align:center; color:var(--muted); padding:36px 20px;">
+          No member devices connected yet.<br><br>Tap <b>QR & Settings</b> above to pair a device.
+        </div>`;
+        return;
+      }
 
-          const isOnline = info.lastSeen && (Date.now() - info.lastSeen < 25000);
-          const uninstallBlocked = ctrl.uninstallBlocked !== false;
-          const allowStop = ctrl.allowMemberStop === true;
-          const shouldRing = ring.shouldRing === true;
-          const vol = ring.liveVolume !== undefined ? ring.liveVolume : 100;
-          const savedMsg = ring.message || "";
-          const devName = info.deviceName || "Member Device";
-          const osInfo = info.osVersion ? ` • ${info.osVersion}` : "";
+      entries.forEach(([id, d]) => {
+        const info = d.info || {};
+        const ctrl = d.controls || {};
+        const ring = d.ring || {};
+        const loc = d.location || { lat: 23.33, lng: 86.36 };
 
-          const card = document.createElement("div");
-          card.className = "glass device-card";
-          card.innerHTML = `
-            <div class="dev-header">
-              <div>
-                <h3 class="dev-title">${devName}</h3>
-                <div class="dev-sub">🔋 ${info.battery || 0}%${osInfo}</div>
-              </div>
-              <span class="pill ${isOnline ? 'pill-on' : 'pill-off'}">
-                <span class="pulse"></span>${isOnline ? 'ONLINE' : 'OFFLINE'}
-              </span>
+        const isOnline = info.lastSeen && (Date.now() - info.lastSeen < 45000);
+        const uninstallBlocked = ctrl.uninstallBlocked !== false;
+        const allowStop = ctrl.allowMemberStop === true;
+        const shouldRing = ring.shouldRing === true;
+        const vol = ring.liveVolume !== undefined ? ring.liveVolume : 100;
+        const savedMsg = ring.message || "";
+        const devName = info.deviceName || "Member Device";
+        const osInfo = info.osVersion ? ` • ${info.osVersion}` : "";
+
+        const card = document.createElement("div");
+        card.className = "glass device-card";
+        card.innerHTML = `
+          <div class="dev-header">
+            <div>
+              <h3 class="dev-title">${devName}</h3>
+              <div class="dev-sub">🔋 ${info.battery || 0}%${osInfo}</div>
             </div>
+            <span class="pill ${isOnline ? 'pill-on' : 'pill-off'}">
+              <span class="pulse"></span>${isOnline ? 'ONLINE' : 'OFFLINE'}
+            </span>
+          </div>
 
-            <div class="grid-2">
-              <button class="btn btn-primary" onclick="openMap('${id}', '${devName.replace(/'/g, "")}', ${loc.lat}, ${loc.lng})">
-                Google Maps GPS
-              </button>
-              <button class="btn btn-red" onclick="lockDevice('${id}', '${devName.replace(/'/g, "")}')">
-                Remote Lock
-              </button>
-            </div>
-
-            <input type="text" id="ringMsg_${id}" class="msg-input"
-              placeholder="Custom message to show on screen during ring..."
-              value="${savedMsg.replace(/"/g, '&quot;')}"
-              onchange="updateRingMsg('${id}', this.value)" />
-
-            <button class="btn ${shouldRing ? 'btn-orange' : 'btn-green'}" onclick="toggleRing('${id}', ${!shouldRing})">
-              ${shouldRing ? 'STOP EMERGENCY RING' : 'RING DEVICE (FULL ALARM)'}
+          <div class="grid-2">
+            <button class="btn btn-primary" onclick="openMap('${id}', '${devName.replace(/'/g, "")}', ${loc.lat}, ${loc.lng})">
+              Google Maps GPS
             </button>
-
-            <div class="vol-box">
-              <div class="vol-head">
-                <span>Live Alarm Volume Lock</span>
-                <span style="color:#34d399;"><span id="volTxt_${id}">${vol}</span>%</span>
-              </div>
-              <input type="range" min="0" max="100" value="${vol}"
-                oninput="document.getElementById('volTxt_${id}').innerText=this.value"
-                onchange="setLiveVolume('${id}', this.value)" />
-            </div>
-
-            <div class="switch-row">
-              <div class="switch-label">
-                <b>Uninstall & Permission Guard</b>
-                <span>${uninstallBlocked ? 'Active (Blocks uninstall, force-stop & clear storage)' : 'OFF (Admin & Accessibility disabled — Ready to uninstall)'}</span>
-              </div>
-              <input type="checkbox" class="toggle" ${uninstallBlocked ? 'checked' : ''} onchange="setCtrl('${id}', 'uninstallBlocked', this.checked)" />
-            </div>
-
-            <div class="switch-row">
-              <div class="switch-label">
-                <b>Allow Member to Stop Ring</b>
-                <span>${allowStop ? 'ON (Member can stop alarm)' : 'OFF (Only Admin can stop)'}</span>
-              </div>
-              <input type="checkbox" class="toggle" ${allowStop ? 'checked' : ''} onchange="setCtrl('${id}', 'allowMemberStop', this.checked)" />
-            </div>
-
-            <button class="btn btn-kick" onclick="kickDevice('${id}', '${devName.replace(/'/g, "")}')">
-              Kick & Disconnect Device
+            <button class="btn btn-red" onclick="lockDevice('${id}', '${devName.replace(/'/g, "")}')">
+              Remote Lock
             </button>
-          `;
-          list.appendChild(card);
-        });
+          </div>
+
+          <input type="text" id="ringMsg_${id}" class="msg-input"
+            placeholder="Custom message to show on screen during ring..."
+            value="${savedMsg.replace(/"/g, '&quot;')}"
+            onchange="updateRingMsg('${id}', this.value)" />
+
+          <button class="btn ${shouldRing ? 'btn-orange' : 'btn-green'}" onclick="toggleRing('${id}', ${!shouldRing})">
+            ${shouldRing ? 'STOP EMERGENCY RING' : 'RING DEVICE (FULL ALARM)'}
+          </button>
+
+          <div class="vol-box">
+            <div class="vol-head">
+              <span>Live Alarm Volume Lock</span>
+              <span style="color:#34d399;"><span id="volTxt_${id}">${vol}</span>%</span>
+            </div>
+            <input type="range" min="0" max="100" value="${vol}"
+              oninput="document.getElementById('volTxt_${id}').innerText=this.value"
+              onchange="setLiveVolume('${id}', this.value)" />
+          </div>
+
+          <div class="switch-row">
+            <div class="switch-label">
+              <b>Uninstall & Permission Guard</b>
+              <span>${uninstallBlocked ? 'Active (Blocks uninstall, force-stop & clear storage)' : 'OFF (Admin & Accessibility disabled — Ready to uninstall)'}</span>
+            </div>
+            <input type="checkbox" class="toggle" ${uninstallBlocked ? 'checked' : ''} onchange="setCtrl('${id}', 'uninstallBlocked', this.checked)" />
+          </div>
+
+          <div class="switch-row">
+            <div class="switch-label">
+              <b>Allow Member to Stop Ring</b>
+              <span>${allowStop ? 'ON (Member can stop alarm)' : 'OFF (Only Admin can stop)'}</span>
+            </div>
+            <input type="checkbox" class="toggle" ${allowStop ? 'checked' : ''} onchange="setCtrl('${id}', 'allowMemberStop', this.checked)" />
+          </div>
+
+          <button class="btn btn-kick" onclick="kickDevice('${id}', '${devName.replace(/'/g, "")}')">
+            Kick & Disconnect Device
+          </button>
+        `;
+        list.appendChild(card);
       });
     }
 
