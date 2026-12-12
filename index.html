@@ -159,13 +159,13 @@
         <button class="btn btn-ghost" onclick="regenerateQR()">New QR Code</button>
       </div>
 
-      <div class="sec-title">Auto-Kick When Member App Uninstalled</div>
+      <div class="sec-title">Auto-Kick Inactive / Uninstalled Device</div>
       <select id="autoKickSelect" class="select-box" onchange="saveAutoKickSetting(this.value)">
-        <option value="15000">15 Seconds (Instant Auto-Kick)</option>
-        <option value="60000">1 Minute</option>
+        <option value="0">Disabled (Never Auto-Kick on Screen Off)</option>
+        <option value="300000">5 Minutes Offline</option>
+        <option value="900000">15 Minutes Offline</option>
         <option value="3600000">1 Hour Offline</option>
         <option value="86400000">24 Hours Offline</option>
-        <option value="0">Disabled (Manual Kick Only)</option>
       </select>
 
       <div class="sec-title">Custom Emergency Ringtone (Max 15MB)</div>
@@ -222,7 +222,7 @@
 
     let currentUser = null;
     let currentToken = "1000";
-    let autoKickMs = 15000;
+    let autoKickMs = 0;
     let cachedDevices = {};
     let activeMapRef = null;
     let currentMapLat = 23.33;
@@ -262,17 +262,23 @@
       profRef.once("value").then(snap => {
         if (!snap.exists()) {
           currentToken = Math.floor(1000 + Math.random() * 9000).toString();
-          autoKickMs = 15000;
-          profRef.set({ pairToken: currentToken, liveMapOpen: false, autoKickMs: autoKickMs });
+          autoKickMs = 0;
+          profRef.set({ pairToken: currentToken, liveMapOpen: false, autoKickMs: 0 });
           db.ref(`admins/${currentUser.uid}/ringtoneMeta`).set({ mode: "DEFAULT", version: Date.now() });
         } else {
           const val = snap.val();
           currentToken = val.pairToken || "1000";
-          autoKickMs = val.autoKickMs !== undefined ? Number(val.autoKickMs) : 15000;
+          const savedKick = Number(val.autoKickMs || 0);
+          if (savedKick > 0 && savedKick < 300000) {
+            autoKickMs = 0;
+            profRef.child("autoKickMs").set(0);
+          } else {
+            autoKickMs = savedKick;
+          }
         }
         document.getElementById("autoKickSelect").value = String(autoKickMs);
         listenDevices();
-        setInterval(checkAutoKickDeadDevices, 2500);
+        setInterval(checkAutoKickDeadDevices, 5000);
       });
     }
 
@@ -290,7 +296,7 @@
         if (lastSeen > 0 && (now - lastSeen) > autoKickMs) {
           const devName = d?.info?.deviceName || "Member Device";
           db.ref(`admins/${currentUser.uid}/devices/${id}`).remove();
-          showToast(`Auto-kicked ${devName} (App uninstalled)`);
+          showToast(`Auto-kicked ${devName} (Inactive)`);
         }
       });
     }
@@ -317,7 +323,7 @@
           const ring = d.ring || {};
           const loc = d.location || { lat: 23.33, lng: 86.36 };
 
-          const isOnline = info.lastSeen && (Date.now() - info.lastSeen < 12000);
+          const isOnline = info.lastSeen && (Date.now() - info.lastSeen < 25000);
           const uninstallBlocked = ctrl.uninstallBlocked !== false;
           const allowStop = ctrl.allowMemberStop === true;
           const shouldRing = ring.shouldRing === true;
