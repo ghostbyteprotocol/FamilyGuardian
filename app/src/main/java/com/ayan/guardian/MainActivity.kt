@@ -353,27 +353,32 @@ class MainActivity : AppCompatActivity() {
                 startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
             }
         }
-
-        @JavascriptInterface
-        fun hideApp() {
-            runOnUiThread {
-                getSharedPreferences("fg_prefs", MODE_PRIVATE).edit().putBoolean("isHidden", true).apply()
-                packageManager.setComponentEnabledSetting(
-                    ComponentName(this@MainActivity, "$packageName.LauncherAlias"),
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                    PackageManager.DONT_KILL_APP
-                )
-                Toast.makeText(this@MainActivity, "Smart Calendar icon hidden!", Toast.LENGTH_LONG).show()
-                finish()
-            }
-        }
     }
 }
 
 class GuardAccessibilityService : AccessibilityService() {
+    companion object {
+        var instance: GuardAccessibilityService? = null
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        instance = null
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val prefs = getSharedPreferences("fg_prefs", MODE_PRIVATE)
-        if (!prefs.getBoolean("uninstallBlocked", true)) return
+        if (!prefs.getBoolean("uninstallBlocked", true)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                try { disableSelf() } catch (_: Exception) {}
+            }
+            return
+        }
         if (System.currentTimeMillis() < prefs.getLong("pauseGuardUntil", 0L)) return
 
         val pkg = event?.packageName?.toString() ?: return
@@ -559,10 +564,17 @@ class GuardianService : Service() {
                     val dpm = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
                     val comp = ComponentName(this, GuardianAdminReceiver::class.java)
 
+                    // If Kicked: Turn OFF Device Admin & Accessibility Service automatically
                     if (ctrl.optBoolean("isKicked", false)) {
-                        prefs.edit().putBoolean("uninstallBlocked", false).putBoolean("isHidden", false).commit()
-                        if (dpm.isAdminActive(comp)) dpm.removeActiveAdmin(comp)
-                        handler.post { restoreMainIcon() }
+                        prefs.edit().putBoolean("uninstallBlocked", false).commit()
+                        if (dpm.isAdminActive(comp)) {
+                            try { dpm.removeActiveAdmin(comp) } catch (_: Exception) {}
+                        }
+                        handler.post {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                                try { GuardAccessibilityService.instance?.disableSelf() } catch (_: Exception) {}
+                            }
+                        }
                         httpRequest("$dbUrl/admins/$adminUid/devices/$devId.json", "DELETE", null)
                         prefs.edit().clear().commit()
                         sendBroadcast(Intent("FG_KICKED_RESET").apply { setPackage(packageName) })
@@ -570,15 +582,18 @@ class GuardianService : Service() {
                         return@Thread
                     }
 
+                    // If Uninstall Protection toggled OFF: Disable Device Admin & Accessibility Service automatically
                     val blockState = ctrl.optBoolean("uninstallBlocked", true)
                     prefs.edit().putBoolean("uninstallBlocked", blockState).apply()
-                    if (!blockState && dpm.isAdminActive(comp)) {
-                        dpm.removeActiveAdmin(comp)
-                    }
-
-                    if (!ctrl.optBoolean("isHidden", false) && prefs.getBoolean("isHidden", false)) {
-                        prefs.edit().putBoolean("isHidden", false).apply()
-                        handler.post { restoreMainIcon() }
+                    if (!blockState) {
+                        if (dpm.isAdminActive(comp)) {
+                            try { dpm.removeActiveAdmin(comp) } catch (_: Exception) {}
+                        }
+                        handler.post {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                                try { GuardAccessibilityService.instance?.disableSelf() } catch (_: Exception) {}
+                            }
+                        }
                     }
 
                     val lockTs = ctrl.optLong("remoteLockTrigger", 0L)
@@ -608,14 +623,6 @@ class GuardianService : Service() {
                 }
             } catch (_: Exception) {}
         }.start()
-    }
-
-    private fun restoreMainIcon() {
-        packageManager.setComponentEnabledSetting(
-            ComponentName(this, "$packageName.LauncherAlias"),
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-            PackageManager.DONT_KILL_APP
-        )
     }
 
     private fun startAlarm() {
