@@ -11,8 +11,10 @@ android {
         applicationId = "com.ayan.guardian"
         minSdk = 24
         targetSdk = 34
-        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = System.getenv("VERSION_NAME") ?: "1.0.1"
+        val vCode = (project.findProperty("VERSION_CODE")?.toString() ?: System.getenv("VERSION_CODE"))?.toIntOrNull() ?: 1
+        val vName = (project.findProperty("VERSION_NAME")?.toString() ?: System.getenv("VERSION_NAME")) ?: "1.0.1"
+        versionCode = vCode
+        versionName = vName
     }
 
     signingConfigs {
