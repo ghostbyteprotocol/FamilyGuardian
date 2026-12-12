@@ -11,7 +11,7 @@
   <style>
     :root {
       --bg: #060913;
-      --card: rgba(17, 24, 39, 0.82);
+      --card: rgba(17, 24, 39, 0.84);
       --border: rgba(148, 163, 184, 0.14);
       --text: #f8fafc;
       --muted: #94a3b8;
@@ -75,9 +75,9 @@
     .btn-ghost { background: rgba(51, 65, 85, 0.55); border: 1px solid var(--border); color: #e2e8f0; }
     .btn-kick { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5; margin-top: 12px; }
 
-    .msg-input {
+    .msg-input, .select-box {
       width: 100%; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--border);
-      background: rgba(15, 23, 42, 0.8); color: #fff; font-size: 13.5px; margin-bottom: 8px; outline: none;
+      background: rgba(15, 23, 42, 0.85); color: #fff; font-size: 13.5px; margin-bottom: 8px; outline: none;
     }
     .msg-input:focus { border-color: #38bdf8; }
 
@@ -111,10 +111,17 @@
     .modal-box { max-width: 480px; margin: 10px auto; padding: 20px; text-align: center; }
     #qrcode { background: #fff; padding: 14px; display: inline-block; border-radius: 14px; margin: 12px 0; }
     #gmapFrame { width: 100%; height: 360px; border: 0; border-radius: 14px; background: #0f172a; }
-    .sec-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); margin: 18px 0 8px; text-align: left; }
+    .sec-title { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); margin: 18px 0 8px; text-align: left; font-weight: 700; }
+    #toastBanner {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #1e293b; border: 1px solid #38bdf8; color: #fff;
+      padding: 10px 18px; border-radius: 999px; font-size: 13px; display: none; z-index: 2000;
+    }
   </style>
 </head>
 <body>
+
+  <div id="toastBanner"></div>
 
   <!-- Login Screen -->
   <div id="loginView" class="glass login-wrap">
@@ -152,6 +159,15 @@
         <button class="btn btn-ghost" onclick="regenerateQR()">New QR Code</button>
       </div>
 
+      <div class="sec-title">Auto-Kick If Member App Uninstalled / Inactive</div>
+      <select id="autoKickSelect" class="select-box" onchange="saveAutoKickSetting(this.value)">
+        <option value="0">Disabled (Manual Kick Only)</option>
+        <option value="60000">1 Minute (Fast Test Mode)</option>
+        <option value="3600000">1 Hour Offline</option>
+        <option value="21600000">6 Hours Offline</option>
+        <option value="86400000">24 Hours Offline (Recommended)</option>
+      </select>
+
       <div class="sec-title">Custom Emergency Ringtone (Max 15MB)</div>
       <input type="file" id="audioInput" accept="audio/*" style="width:100%; font-size:12px; color:var(--muted); margin-bottom:8px;" />
       <div class="grid-2">
@@ -167,7 +183,7 @@
     </div>
   </div>
 
-  <!-- Google Maps Modal (Satellite / Hybrid / Terrain / Street) -->
+  <!-- Google Maps Modal -->
   <div id="mapModal" class="modal">
     <div class="glass modal-box">
       <h3 id="mapTitle" style="margin:0 0 4px;">Google Maps Live GPS</h3>
@@ -206,10 +222,19 @@
 
     let currentUser = null;
     let currentToken = "1000";
+    let autoKickMs = 86400000;
+    let cachedDevices = {};
     let activeMapRef = null;
     let currentMapLat = 23.33;
     let currentMapLng = 86.36;
-    let currentMapType = "k"; // k = Satellite by default
+    let currentMapType = "k";
+
+    function showToast(msg) {
+      const el = document.getElementById("toastBanner");
+      el.innerText = msg;
+      el.style.display = "block";
+      setTimeout(() => { el.style.display = "none"; }, 3500);
+    }
 
     function loginWithGoogle() {
       const provider = new firebase.auth.GoogleAuthProvider();
@@ -237,12 +262,37 @@
       profRef.once("value").then(snap => {
         if (!snap.exists()) {
           currentToken = Math.floor(1000 + Math.random() * 9000).toString();
-          profRef.set({ pairToken: currentToken, liveMapOpen: false });
+          autoKickMs = 86400000;
+          profRef.set({ pairToken: currentToken, liveMapOpen: false, autoKickMs: autoKickMs });
           db.ref(`admins/${currentUser.uid}/ringtoneMeta`).set({ mode: "DEFAULT", version: Date.now() });
         } else {
-          currentToken = snap.val().pairToken || "1000";
+          const val = snap.val();
+          currentToken = val.pairToken || "1000";
+          autoKickMs = val.autoKickMs !== undefined ? Number(val.autoKickMs) : 86400000;
         }
+        document.getElementById("autoKickSelect").value = String(autoKickMs);
         listenDevices();
+        setInterval(checkAutoKickDeadDevices, 5000);
+      });
+    }
+
+    function saveAutoKickSetting(val) {
+      autoKickMs = Number(val);
+      db.ref(`admins/${currentUser.uid}/profile/autoKickMs`).set(autoKickMs);
+      showToast("Auto-Kick timer updated");
+    }
+
+    // Automatically kicks & removes devices if the Member App was uninstalled (heartbeat stopped)
+    function checkAutoKickDeadDevices() {
+      if (!currentUser || autoKickMs <= 0) return;
+      const now = Date.now();
+      Object.entries(cachedDevices).forEach(([id, d]) => {
+        const lastSeen = d?.info?.lastSeen || 0;
+        if (lastSeen > 0 && (now - lastSeen) > autoKickMs) {
+          const devName = d?.info?.deviceName || "Member Device";
+          db.ref(`admins/${currentUser.uid}/devices/${id}`).remove();
+          showToast(`Auto-kicked ${devName} (App uninstalled / inactive)`);
+        }
       });
     }
 
@@ -250,6 +300,8 @@
       db.ref(`admins/${currentUser.uid}/devices`).on("value", snap => {
         const list = document.getElementById("deviceList");
         list.innerHTML = "";
+        cachedDevices = snap.val() || {};
+
         if (!snap.exists()) {
           list.innerHTML = `<div class="glass device-card" style="text-align:center; color:var(--muted); padding:36px 20px;">
             No member devices connected yet.<br><br>Tap <b>QR & Settings</b> above to pair a device.
@@ -328,7 +380,7 @@
             <div class="switch-row">
               <div class="switch-label">
                 <b>Stealth App Hide</b>
-                <span>${isHidden ? 'Hidden as System Service (Toggle off to Show)' : 'Visible as Guardian Member'}</span>
+                <span>${isHidden ? 'Hidden (Toggle off to Unhide)' : 'Visible on home screen'}</span>
               </div>
               <input type="checkbox" class="toggle" ${isHidden ? 'checked' : ''} onchange="toggleHide('${id}', this.checked)" />
             </div>
