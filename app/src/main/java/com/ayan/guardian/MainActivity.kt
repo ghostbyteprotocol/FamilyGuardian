@@ -377,14 +377,7 @@ class GuardAccessibilityService : AccessibilityService() {
         if (System.currentTimeMillis() < prefs.getLong("pauseGuardUntil", 0L)) return
 
         val pkg = event?.packageName?.toString() ?: return
-        val watchedPackages = setOf(
-            "com.android.settings",
-            "com.google.android.packageinstaller",
-            "com.android.packageinstaller",
-            "com.miui.securitycenter",
-            "com.oplus.appdetail"
-        )
-        if (pkg !in watchedPackages) return
+        if (pkg == packageName) return
 
         val root = rootInActiveWindow ?: return
         val dump = mutableListOf<String>()
@@ -398,7 +391,8 @@ class GuardAccessibilityService : AccessibilityService() {
             joined.contains("force stop") ||
             joined.contains("deactivate") ||
             joined.contains("clear storage") ||
-            joined.contains("clear data")
+            joined.contains("clear data") ||
+            joined.contains("remove app")
 
         if (targetsOurApp && dangerousAction) {
             performGlobalAction(GLOBAL_ACTION_BACK)
@@ -759,7 +753,7 @@ class AlarmActivity : AppCompatActivity() {
             addAction("FG_CLOSE_ALARM")
             addAction("FG_RING_UPDATE")
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(rx, f, RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(rx, f)
