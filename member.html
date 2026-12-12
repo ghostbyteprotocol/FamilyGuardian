@@ -48,9 +48,15 @@
     .btn:active { transform: scale(0.98); }
     .btn-blue { background: linear-gradient(135deg, #2563eb, #0284c7); }
     .btn-green { background: linear-gradient(135deg, #059669, #10b981); }
+    .btn-locked { background: rgba(51, 65, 85, 0.45); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5; cursor: not-allowed; }
     .btn-ghost { background: rgba(51, 65, 85, 0.55); border: 1px solid var(--border); color: #e2e8f0; }
 
     /* Permission Checklist */
+    .perm-progress {
+      display: flex; justify-content: space-between; align-items: center;
+      background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border);
+      padding: 10px 14px; border-radius: 13px; margin-bottom: 12px; font-size: 12.5px; font-weight: 700;
+    }
     .perm-item {
       display: flex; justify-content: space-between; align-items: center; gap: 10px;
       padding: 13px 14px; border-radius: 14px; margin-bottom: 10px; cursor: pointer;
@@ -220,17 +226,22 @@
     <div id="reader"></div>
   </div>
 
-  <!-- 2. Required Permissions View -->
+  <!-- 2. Mandatory Permissions Gate (Calendar stays locked until 6/6 granted) -->
   <div id="setupView" class="glass" style="display:none;">
-    <h2 style="margin:0 0 4px; font-size:19px;">Setup Permissions</h2>
-    <p id="devLabel" style="color:var(--muted); font-size:12px; margin:0 0 14px;">
-      Grant all permissions below for <b>Smart Calendar</b>.
+    <h2 style="margin:0 0 4px; font-size:19px;">Mandatory Setup</h2>
+    <p id="devLabel" style="color:var(--muted); font-size:12px; margin:0 0 12px;">
+      All 6 permissions are mandatory to unlock Smart Calendar.
     </p>
+
+    <div class="perm-progress">
+      <span>Permissions Completed</span>
+      <span id="permCountText" style="color:#f87171;">0 / 6 Granted</span>
+    </div>
 
     <div id="permList"></div>
 
-    <button id="continueCalBtn" class="btn btn-green" style="display:none;" onclick="openSmartCalendar()">
-      Open Smart Calendar Pro →
+    <button id="continueCalBtn" class="btn btn-locked" onclick="tryOpenCalendar()">
+      🔒 Grant All 6 Permissions to Open Calendar
     </button>
   </div>
 
@@ -330,8 +341,8 @@
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
 
-    // All state variables declared at the very top
     let activeScanner = null;
+    let allPermsVerified = false;
     let viewDate = new Date();
     let selectedKey = `${viewDate.getFullYear()}-${viewDate.getMonth()}-${viewDate.getDate()}`;
     let calInitialized = false;
@@ -381,12 +392,23 @@
       document.getElementById("pairView").style.display = "none";
       document.getElementById("calendarView").style.display = "none";
       document.getElementById("setupView").style.display = "block";
-      document.getElementById("devLabel").innerHTML = `Device: <b>${getRealDeviceName()}</b> (${getRealOsVersion()}) — Select <b>Smart Calendar</b> in Settings.`;
+      document.getElementById("devLabel").innerHTML = `Device: <b>${getRealDeviceName()}</b> (${getRealOsVersion()}) — All 6 permissions are mandatory.`;
       refreshPermissions();
     }
 
+    function tryOpenCalendar() {
+      if (!allPermsVerified) {
+        alert("Please grant all 6 missing permissions first!");
+        return;
+      }
+      openSmartCalendar();
+    }
+
     function openSmartCalendar() {
-      localStorage.setItem("setupCompleted", "true");
+      if (!allPermsVerified) {
+        enterSetupMode();
+        return;
+      }
       document.getElementById("pairView").style.display = "none";
       document.getElementById("setupView").style.display = "none";
       document.getElementById("calendarView").style.display = "block";
@@ -423,7 +445,7 @@
         {
           ok: status.overlay,
           title: "2. Display Over Other Apps",
-          desc: "Find 'Smart Calendar' in list & turn ON",
+          desc: "Find 'Smart Calendar' (or 'com.ayan.guardian') & turn ON",
           fn: "requestOverlayPerm"
         },
         {
@@ -452,6 +474,15 @@
         }
       ];
 
+      const grantedCount = items.filter(i => i.ok).length;
+      allPermsVerified = (grantedCount === items.length);
+
+      const countEl = document.getElementById("permCountText");
+      if (countEl) {
+        countEl.innerText = `${grantedCount} / 6 Granted`;
+        countEl.style.color = allPermsVerified ? "#34d399" : "#f87171";
+      }
+
       container.innerHTML = items.map(it => `
         <div class="perm-item ${it.ok ? 'perm-ok' : 'perm-miss'}" onclick="callNative('${it.fn}')">
           <div>
@@ -462,13 +493,19 @@
         </div>
       `).join("");
 
-      const allGranted = items.every(i => i.ok);
-      const minGranted = status.location && status.admin;
-
-      if (allGranted && localStorage.getItem("setupCompleted") !== "true") {
+      const actionBtn = document.getElementById("continueCalBtn");
+      if (allPermsVerified) {
+        actionBtn.className = "btn btn-green";
+        actionBtn.innerText = "✓ Open Smart Calendar Pro →";
         openSmartCalendar();
-      } else if (minGranted || localStorage.getItem("setupCompleted") === "true") {
-        document.getElementById("continueCalBtn").style.display = "flex";
+      } else {
+        actionBtn.className = "btn btn-locked";
+        actionBtn.innerText = `🔒 Grant All 6 Permissions to Open (${grantedCount}/6)`;
+        // Force lock back to setupView if any permission was revoked
+        if (localStorage.getItem("adminUid")) {
+          document.getElementById("calendarView").style.display = "none";
+          document.getElementById("setupView").style.display = "block";
+        }
       }
     }
 
@@ -477,6 +514,7 @@
       db.ref(`admins/${adminUid}/devices/${devId}/controls/isKicked`).on("value", s => {
         if (s.val() === true) {
           localStorage.clear();
+          allPermsVerified = false;
           document.getElementById("setupView").style.display = "none";
           document.getElementById("calendarView").style.display = "none";
           document.getElementById("pairView").style.display = "block";
@@ -835,7 +873,7 @@
       document.getElementById("noteSavedTag").innerText = "Saved ✓";
     }
 
-    // Boot initialization runs AFTER all variables and functions are ready
+    // Boot initialization: strictly checks all 6 permissions before opening calendar
     (function initApp() {
       const savedAdminUid = localStorage.getItem("adminUid");
       const savedToken = localStorage.getItem("pairToken");
@@ -845,12 +883,7 @@
           Android.saveConfig(firebaseConfig.databaseURL, savedAdminUid, savedToken);
         }
         watchKickStatus(savedAdminUid);
-
-        if (localStorage.getItem("setupCompleted") === "true") {
-          openSmartCalendar();
-        } else {
-          enterSetupMode();
-        }
+        enterSetupMode();
       }
     })();
   </script>
