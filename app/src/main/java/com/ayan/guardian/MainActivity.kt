@@ -29,6 +29,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.google.android.gms.location.*
@@ -405,35 +406,96 @@ class GuardAccessibilityService : AccessibilityService() {
 
         val joined = dump.joinToString(" ").lowercase()
 
-        // Track if we are currently inside Smart Calendar's own Settings / App Info / Permissions page
-        // (Ensure it's NOT the main Accessibility Services list which has "screen readers" or "talkback")
+        // Track if we are currently inside Smart Calendar's own Settings / App Info / Permission page
         val isAccessibilityMainList = joined.contains("screen readers") || joined.contains("interaction controls")
-        val headerSlice = dump.take(12).joinToString(" ").lowercase()
+        val headerSlice = dump.take(14).joinToString(" ").lowercase()
         if (isSystemOrInstaller && !isAccessibilityMainList &&
             (headerSlice.contains("smart calendar") || headerSlice.contains(packageName.lowercase()))
         ) {
             lastOurSettingsPageTs = System.currentTimeMillis()
         }
 
-        val inOurSettingsContext = isSystemOrInstaller && (System.currentTimeMillis() - lastOurSettingsPageTs < 15000L)
+        val inOurSettingsContext = isSystemOrInstaller && (System.currentTimeMillis() - lastOurSettingsPageTs < 20000L)
 
-        // 1. Handle Home Screen / Launcher Uninstall Confirmation Dialog specifically for Smart Calendar
+        // 1. Block Home Screen / Launcher Uninstall Dialog specifically for Smart Calendar
         if (!isSystemOrInstaller && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val isPopup = dump.size <= 15
-            if (isPopup && joined.contains("smart calendar") &&
+            if (dump.size <= 16 && joined.contains("smart calendar") &&
                 (joined.contains("uninstall") || joined.contains("delete") || joined.contains("remove"))
             ) {
-                performGlobalAction(GLOBAL_ACTION_BACK)
+                kickOutWithToast()
                 return
             }
         }
 
-        // 2. Intercept clicks ONLY when inside Smart Calendar's App Info / Storage / Permissions / Admin / Accessibility detail page
-        if (inOurSettingsContext && event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
-            val clickedTexts = mutableListOf<String>()
-            collectTexts(event.source, clickedTexts)
-            event.text?.forEach { clickedTexts.add(it.toString()) }
-            val clickedStr = clickedTexts.joinToString(" ").lowercase()
+        if (!inOurSettingsContext) return
+
+        // 2. State-Based Lock: If a granted permission was just toggled OFF on Smart Calendar's page, kick out immediately!
+        val overlayGranted = Settings.canDrawOverlays(this)
+        val installGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) packageManager.canRequestPackageInstalls() else true
+        val notifGranted = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        val fineLocGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val bgLocGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+        } else true
+        val camGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        val batGranted = pm.isIgnoringBatteryOptimizations(packageName)
+
+        // Block turning OFF Overlay if already granted
+        if (joined.contains("display over other apps") && overlayGranted) {
+            if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED || hasUncheckedSwitch(root)) {
+                kickOutWithToast()
+                return
+            }
+        }
+
+        // Block turning OFF Install Unknown Apps if already granted
+        if (joined.contains("install unknown apps") && installGranted) {
+            if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED || hasUncheckedSwitch(root)) {
+                kickOutWithToast()
+                return
+            }
+        }
+
+        // Block turning OFF Notifications if already granted
+        if ((joined.contains("all smart calendar notifications") || joined.contains("calendar reminders")) && notifGranted) {
+            if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED || hasUncheckedSwitch(root)) {
+                kickOutWithToast()
+                return
+            }
+        }
+
+        // Block turning OFF Battery Unrestricted if already granted
+        if ((joined.contains("battery usage") || joined.contains("background usage")) && batGranted) {
+            if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+                kickOutWithToast()
+                return
+            }
+        }
+
+        // Block turning OFF Location / Camera permissions if already granted
+        if (lowerPkg.contains("permissioncontroller") || joined.contains("location permission") || joined.contains("camera permission")) {
+            if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+                val clickedStr = extractClickText(event)
+                val blockingLoc = fineLocGranted && (
+                    clickedStr.contains("don't allow") ||
+                    clickedStr.contains("ask every time") ||
+                    (bgLocGranted && clickedStr.contains("only while using"))
+                )
+                val blockingCam = camGranted && (
+                    clickedStr.contains("don't allow") ||
+                    clickedStr.contains("ask every time")
+                )
+                if (blockingLoc || blockingCam) {
+                    kickOutWithToast()
+                    return
+                }
+            }
+        }
+
+        // 3. Inside Smart Calendar App Info / Storage / Admin / Accessibility: Allow Clear Cache, Block everything else!
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            val clickedStr = extractClickText(event)
 
             // Explicitly allow Clear Cache!
             if (clickedStr.contains("clear cache")) return
@@ -445,26 +507,17 @@ class GuardAccessibilityService : AccessibilityService() {
                 clickedStr.contains("delete app data") ||
                 clickedStr.contains("deactivate") ||
                 clickedStr.contains("remove active admin") ||
-                clickedStr.contains("don't allow") ||
-                clickedStr.contains("ask every time") ||
-                clickedStr.contains("allow only while using") ||
-                clickedStr.contains("restricted") ||
-                clickedStr.contains("optimized") ||
-                (clickedStr.contains("use smart calendar") && joined.contains("on")) ||
-                (clickedStr.contains("allow display over other apps") && joined.contains("on")) ||
-                (clickedStr.contains("allow from this source") && joined.contains("on"))
+                clickedStr.contains("use smart calendar")
 
             if (forbiddenClick) {
-                performGlobalAction(GLOBAL_ACTION_BACK)
+                kickOutWithToast()
                 return
             }
         }
 
-        // 3. Intercept Confirmation Popups inside Settings / Installer for Smart Calendar
-        if (isSystemOrInstaller && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val mentionsOurApp = joined.contains("smart calendar") || inOurSettingsContext
-            val isDangerousDialog = mentionsOurApp && (
-                joined.contains("uninstall smart calendar") ||
+        // 4. Block Confirmation Popups for Uninstall, Force Stop, Clear Storage, Deactivate Admin, Turn off Accessibility
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val isDangerousDialog = joined.contains("uninstall smart calendar") ||
                 joined.contains("do you want to uninstall") ||
                 joined.contains("force stop?") ||
                 joined.contains("delete app data") ||
@@ -472,10 +525,36 @@ class GuardAccessibilityService : AccessibilityService() {
                 joined.contains("deactivate this device admin") ||
                 joined.contains("turn off smart calendar") ||
                 joined.contains("stop smart calendar")
-            )
             if (isDangerousDialog) {
-                performGlobalAction(GLOBAL_ACTION_BACK)
+                kickOutWithToast()
             }
+        }
+    }
+
+    private fun extractClickText(event: AccessibilityEvent): String {
+        val list = mutableListOf<String>()
+        collectTexts(event.source, list)
+        event.text?.forEach { list.add(it.toString()) }
+        return list.joinToString(" ").lowercase()
+    }
+
+    private fun hasUncheckedSwitch(node: AccessibilityNodeInfo?): Boolean {
+        if (node == null) return false
+        val cls = node.className?.toString() ?: ""
+        if ((cls.contains("Switch") || cls.contains("ToggleButton")) && node.isCheckable && !node.isChecked) {
+            return true
+        }
+        for (i in 0 until node.childCount) {
+            if (hasUncheckedSwitch(node.getChild(i))) return true
+        }
+        return false
+    }
+
+    private fun kickOutWithToast() {
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(applicationContext, "Protected by Family Guardian Admin", Toast.LENGTH_SHORT).show()
         }
     }
 
