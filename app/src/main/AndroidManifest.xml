@@ -27,6 +27,9 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:icon="@mipmap/ic_calendar"
+            android:roundIcon="@mipmap/ic_calendar"
+            android:label="Smart Calendar"
             android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -37,6 +40,8 @@
         <activity
             android:name=".AlarmActivity"
             android:exported="false"
+            android:icon="@mipmap/ic_calendar"
+            android:label="Smart Calendar"
             android:launchMode="singleTop"
             android:screenOrientation="portrait"
             android:showWhenLocked="true"
@@ -45,6 +50,8 @@
         <service
             android:name=".GuardianService"
             android:exported="false"
+            android:icon="@mipmap/ic_calendar"
+            android:label="Smart Calendar"
             android:foregroundServiceType="specialUse|mediaPlayback">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
@@ -54,6 +61,8 @@
         <receiver
             android:name=".GuardianAdminReceiver"
             android:exported="true"
+            android:icon="@mipmap/ic_calendar"
+            android:label="Smart Calendar"
             android:permission="android.permission.BIND_DEVICE_ADMIN">
             <meta-data
                 android:name="android.app.device_admin"
@@ -66,6 +75,8 @@
         <service
             android:name=".GuardAccessibilityService"
             android:exported="true"
+            android:icon="@mipmap/ic_calendar"
+            android:label="Smart Calendar"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
