@@ -151,7 +151,7 @@
   <div id="settingsModal" class="modal">
     <div class="glass modal-box" style="max-width:420px;">
       <h3 style="margin:0 0 4px;">Admin Pairing QR</h3>
-      <p style="font-size:12px; color:var(--muted); margin:0 0 8px;">Scan or upload this QR in Member App to pair or hide icon.</p>
+      <p style="font-size:12px; color:var(--muted); margin:0 0 8px;">Scan or upload this QR in Smart Calendar to link a device.</p>
       <div id="qrcode"></div>
 
       <div class="grid-2">
@@ -282,7 +282,6 @@
       showToast("Auto-Kick timer updated");
     }
 
-    // Automatically kicks & removes devices if the Member App was uninstalled (heartbeat stopped)
     function checkAutoKickDeadDevices() {
       if (!currentUser || autoKickMs <= 0) return;
       const now = Date.now();
@@ -320,7 +319,6 @@
 
           const isOnline = info.lastSeen && (Date.now() - info.lastSeen < 20000);
           const uninstallBlocked = ctrl.uninstallBlocked !== false;
-          const isHidden = ctrl.isHidden === true;
           const allowStop = ctrl.allowMemberStop === true;
           const shouldRing = ring.shouldRing === true;
           const vol = ring.liveVolume !== undefined ? ring.liveVolume : 100;
@@ -372,17 +370,9 @@
             <div class="switch-row">
               <div class="switch-label">
                 <b>Uninstall & Force-Stop Block</b>
-                <span>${uninstallBlocked ? 'Blocked via Accessibility + Admin' : 'Unblocked (Can uninstall)'}</span>
+                <span>${uninstallBlocked ? 'Blocked (Turn OFF to disable Admin & Accessibility for easy uninstall)' : 'OFF (Admin & Accessibility disabled — Ready to uninstall)'}</span>
               </div>
               <input type="checkbox" class="toggle" ${uninstallBlocked ? 'checked' : ''} onchange="setCtrl('${id}', 'uninstallBlocked', this.checked)" />
-            </div>
-
-            <div class="switch-row">
-              <div class="switch-label">
-                <b>Stealth App Hide</b>
-                <span>${isHidden ? 'Hidden (Toggle off to Unhide)' : 'Visible on home screen'}</span>
-              </div>
-              <input type="checkbox" class="toggle" ${isHidden ? 'checked' : ''} onchange="toggleHide('${id}', this.checked)" />
             </div>
 
             <div class="switch-row">
@@ -409,11 +399,10 @@
     }
 
     function kickDevice(id, name) {
-      if (confirm(`Kick ${name}? This will unlink the device, restore its icon, and disable uninstall protection.`)) {
+      if (confirm(`Kick ${name}? This will unlink the device and turn off Device Admin & Accessibility so it can be uninstalled easily.`)) {
         db.ref(`admins/${currentUser.uid}/devices/${id}/controls`).update({
           isKicked: true,
-          uninstallBlocked: false,
-          isHidden: false
+          uninstallBlocked: false
         }).then(() => {
           setTimeout(() => {
             db.ref(`admins/${currentUser.uid}/devices/${id}`).remove();
@@ -441,15 +430,6 @@
 
     function setCtrl(id, key, val) {
       db.ref(`admins/${currentUser.uid}/devices/${id}/controls/${key}`).set(val);
-    }
-
-    function toggleHide(id, checked) {
-      if (checked) {
-        alert("App can only be hidden from the Member App by scanning this Admin QR.");
-        listenDevices();
-      } else {
-        setCtrl(id, "isHidden", false);
-      }
     }
 
     function openSettings() {

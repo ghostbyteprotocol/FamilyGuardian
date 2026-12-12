@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Smart Calendar</title>
+  <title>Smart Calendar Pro</title>
   <script src="https://unpkg.com/html5-qrcode"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <style>
     :root {
-      --bg: #050811;
+      --bg: #040711;
       --card: rgba(15, 23, 42, 0.88);
       --border: rgba(148, 163, 184, 0.16);
       --text: #f8fafc;
@@ -18,21 +18,21 @@
     * { box-sizing: border-box; font-family: 'Inter', system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
-      background: radial-gradient(circle at top left, #1e1b4b, #050811 65%);
+      background: radial-gradient(circle at top left, #1e1b4b, #040711 65%);
       color: var(--text);
       min-height: 100vh;
       padding: 12px;
     }
     .glass {
-      max-width: 470px;
-      margin: 8px auto;
+      max-width: 480px;
+      margin: 6px auto;
       background: var(--card);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
       border: 1px solid var(--border);
       border-radius: 26px;
-      padding: 20px 16px;
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+      padding: 18px 16px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55);
     }
     .cal-logo {
       width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 18px;
@@ -48,7 +48,6 @@
     .btn:active { transform: scale(0.98); }
     .btn-blue { background: linear-gradient(135deg, #2563eb, #0284c7); }
     .btn-green { background: linear-gradient(135deg, #059669, #10b981); }
-    .btn-purple { background: linear-gradient(135deg, #7c3aed, #ec4899); }
     .btn-ghost { background: rgba(51, 65, 85, 0.55); border: 1px solid var(--border); color: #e2e8f0; }
 
     /* Permission Checklist */
@@ -65,86 +64,78 @@
     .tag-ok { background: rgba(16, 185, 129, 0.22); color: #34d399; }
     .tag-miss { background: rgba(239, 68, 68, 0.22); color: #f87171; }
 
-    /* Advanced Colorful Smart Calendar */
+    /* Hero Banner */
     .hero-card {
-      background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 50%, #ec4899 100%);
+      background: linear-gradient(135deg, #2563eb 0%, #7c3aed 52%, #ec4899 100%);
       border-radius: 22px;
       padding: 18px;
-      margin-bottom: 16px;
-      box-shadow: 0 12px 28px rgba(139, 92, 246, 0.35);
+      margin-bottom: 14px;
+      box-shadow: 0 12px 28px rgba(124, 58, 237, 0.38);
       position: relative;
+      overflow: hidden;
     }
     .hero-top { display: flex; justify-content: space-between; align-items: center; }
-    .hero-badge {
-      background: rgba(15, 23, 42, 0.32);
+    .hero-pill {
+      background: rgba(15, 23, 42, 0.35);
       padding: 5px 11px;
       border-radius: 999px;
       font-size: 11px;
       font-weight: 700;
-      letter-spacing: 0.5px;
-      backdrop-filter: blur(6px);
+      letter-spacing: 0.4px;
+      backdrop-filter: blur(8px);
     }
-    .special-hide-btn {
-      width: 36px; height: 36px; border-radius: 12px;
-      border: 1px solid rgba(255,255,255,0.35);
+    .perm-gear-btn {
+      width: 34px; height: 34px; border-radius: 11px;
+      border: 1px solid rgba(255,255,255,0.3);
       background: rgba(15, 23, 42, 0.35);
       color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer;
     }
-    .hero-date { font-size: 25px; font-weight: 800; margin: 10px 0 2px; letter-spacing: -0.4px; }
-    .hero-sub { font-size: 12.5px; opacity: 0.92; display: flex; justify-content: space-between; }
+    .hero-date { font-size: 24px; font-weight: 800; margin: 10px 0 3px; letter-spacing: -0.4px; }
+    .hero-bangla { font-size: 13px; font-weight: 600; color: #fef08a; margin-bottom: 8px; }
+    .hero-footer {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; background: rgba(15, 23, 42, 0.28);
+      padding: 7px 11px; border-radius: 12px;
+    }
 
+    /* Navigation Bar */
     .controls-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 14px;
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 6px; margin-bottom: 12px;
     }
     .month-select {
-      background: rgba(30, 41, 59, 0.85);
+      background: rgba(30, 41, 59, 0.88);
       border: 1px solid var(--border);
-      color: #fff;
-      font-weight: 700;
-      font-size: 15px;
-      padding: 8px 12px;
-      border-radius: 12px;
-      outline: none;
+      color: #fff; font-weight: 700; font-size: 14px;
+      padding: 8px 10px; border-radius: 12px; outline: none;
     }
-    .nav-group { display: flex; gap: 6px; }
+    .nav-group { display: flex; gap: 5px; }
     .icon-btn {
-      background: rgba(30, 41, 59, 0.85);
+      background: rgba(30, 41, 59, 0.88);
       border: 1px solid var(--border);
-      color: #fff;
-      padding: 8px 12px;
-      border-radius: 12px;
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
+      color: #fff; padding: 8px 11px; border-radius: 12px;
+      font-weight: 700; font-size: 12.5px; cursor: pointer;
     }
 
+    /* Calendar Grid */
     .weekdays, .days-grid { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; gap: 6px; }
-    .weekdays div { font-size: 11px; font-weight: 800; padding-bottom: 6px; color: var(--muted); }
+    .weekdays div { font-size: 11px; font-weight: 800; padding-bottom: 5px; color: var(--muted); }
     .weekdays div:first-child { color: #fb7185; }
     .weekdays div:last-child { color: #fbbf24; }
 
     .day-cell {
       aspect-ratio: 1;
       border-radius: 14px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-size: 14px; font-weight: 700; cursor: pointer;
       background: rgba(30, 41, 59, 0.5);
       border: 1px solid rgba(148, 163, 184, 0.08);
-      transition: transform 0.1s, background 0.15s;
+      transition: transform 0.1s;
     }
     .day-cell:active { transform: scale(0.92); }
-    .day-cell.sun { color: #fb7185; background: rgba(244, 63, 94, 0.08); }
+    .day-cell.sun { color: #fb7185; background: rgba(244, 63, 94, 0.09); }
     .day-cell.sat { color: #fbbf24; }
-    .day-cell.holiday { border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.12); }
+    .day-cell.holiday { border-color: rgba(245, 158, 11, 0.5); background: rgba(245, 158, 11, 0.13); }
     .day-cell.today {
       background: linear-gradient(135deg, #06b6d4, #2563eb) !important;
       color: #fff !important;
@@ -153,84 +144,77 @@
     }
     .day-cell.selected {
       border: 2px solid #f472b6;
-      background: rgba(244, 114, 182, 0.16);
+      background: rgba(244, 114, 182, 0.18);
     }
     .dot-row { display: flex; gap: 3px; margin-top: 3px; height: 5px; }
     .ev-dot { width: 5px; height: 5px; border-radius: 50%; }
 
-    .agenda-card {
-      margin-top: 16px;
+    /* Bottom Feature Tabs */
+    .tab-bar {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      margin-top: 16px; background: rgba(15, 23, 42, 0.85);
+      padding: 5px; border-radius: 14px; border: 1px solid var(--border);
+    }
+    .tab-btn {
+      border: none; background: transparent; color: var(--muted);
+      padding: 8px 6px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      color: #fff;
+    }
+
+    .panel-card {
+      margin-top: 10px;
       background: rgba(15, 23, 42, 0.78);
       border: 1px solid var(--border);
       border-radius: 18px;
-      padding: 15px;
-    }
-    .agenda-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 8px;
+      padding: 14px;
     }
     .ev-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 10px 12px;
-      border-radius: 12px;
-      margin-top: 8px;
-      font-size: 13px;
-      background: rgba(30, 41, 59, 0.78);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 10px 12px; border-radius: 12px; margin-top: 8px;
+      font-size: 13px; background: rgba(30, 41, 59, 0.82);
     }
+    .ev-item.done span.ev-txt { text-decoration: line-through; opacity: 0.55; }
     .ev-badge {
-      font-size: 10px;
-      font-weight: 800;
-      padding: 3px 8px;
-      border-radius: 999px;
-      margin-right: 8px;
-      text-transform: uppercase;
+      font-size: 10px; font-weight: 800; padding: 3px 8px;
+      border-radius: 999px; margin-right: 6px; text-transform: uppercase;
     }
-    .add-box {
-      display: grid;
-      grid-template-columns: 95px 1fr auto;
-      gap: 6px;
-      margin-top: 12px;
+    .add-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px;
     }
     .cat-select, .ev-input {
-      padding: 10px 10px;
-      border-radius: 11px;
-      border: 1px solid var(--border);
-      background: rgba(15, 23, 42, 0.95);
-      color: #fff;
-      font-size: 12.5px;
-      outline: none;
+      width: 100%; padding: 10px; border-radius: 11px;
+      border: 1px solid var(--border); background: rgba(15, 23, 42, 0.95);
+      color: #fff; font-size: 12.5px; outline: none;
     }
-
-    .modal {
-      display: none; position: fixed; inset: 0; background: rgba(2, 6, 23, 0.92);
-      backdrop-filter: blur(10px); z-index: 999; padding: 18px; overflow-y: auto;
+    .note-area {
+      width: 100%; min-height: 115px; padding: 12px; border-radius: 13px;
+      border: 1px solid var(--border); background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc; font-size: 13px; line-height: 1.5; outline: none; resize: vertical;
     }
-    .modal-box { max-width: 420px; margin: 8vh auto; text-align: center; }
-    #reader, #hideReader { width: 100%; margin-top: 14px; border-radius: 14px; overflow: hidden; }
+    #reader { width: 100%; margin-top: 14px; border-radius: 14px; overflow: hidden; }
   </style>
 </head>
 <body>
 
-  <!-- 1. Pairing Screen -->
+  <!-- 1. Initial Device Link View -->
   <div id="pairView" class="glass" style="text-align:center; margin-top:8vh;">
     <div class="cal-logo">
       <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2">
         <rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
       </svg>
     </div>
-    <h2 style="margin:0 0 6px; font-size:22px;">Smart Calendar Sync</h2>
+    <h2 style="margin:0 0 6px; font-size:22px;">Smart Calendar Pro</h2>
     <p style="color:var(--muted); font-size:13px; line-height:1.5; margin-bottom:20px;">
-      Scan or upload the Admin QR code to link this device and activate Smart Calendar.
+      Scan or upload the Admin QR code to sync your calendar and device protection.
     </p>
 
-    <button class="btn btn-blue" onclick="startCameraScan('PAIR')">Scan QR with Camera</button>
+    <button class="btn btn-blue" onclick="startCameraScan()">Scan QR with Camera</button>
     <label class="btn btn-ghost">
       Upload QR from Gallery
-      <input type="file" accept="image/*" style="display:none;" onchange="scanImageFile(this, 'PAIR')" />
+      <input type="file" accept="image/*" style="display:none;" onchange="scanImageFile(this)" />
     </label>
     <div id="reader"></div>
   </div>
@@ -245,28 +229,26 @@
     <div id="permList"></div>
 
     <button id="continueCalBtn" class="btn btn-green" style="display:none;" onclick="openSmartCalendar()">
-      Continue to Smart Calendar →
+      Open Smart Calendar Pro →
     </button>
   </div>
 
-  <!-- 3. Premium Smart Colorful Calendar -->
+  <!-- 3. Next-Level Smart Calendar Pro -->
   <div id="calendarView" class="glass" style="display:none;">
     <div class="hero-card">
       <div class="hero-top">
-        <span class="hero-badge">✦ SMART CALENDAR PRO</span>
-        <button class="special-hide-btn" title="Stealth Hide" onclick="openHideModal()">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <rect x="3" y="3" width="7" height="7" rx="1"/>
-            <rect x="14" y="3" width="7" height="7" rx="1"/>
-            <rect x="14" y="14" width="7" height="7" rx="1"/>
-            <path d="M3 14h7v7H3z"/>
+        <span class="hero-pill">✦ SMART CALENDAR PRO</span>
+        <button class="perm-gear-btn" title="Permissions Status" onclick="enterSetupMode()">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
           </svg>
         </button>
       </div>
-      <div class="hero-date" id="liveDateBanner">Saturday, 12 Dec</div>
-      <div class="hero-sub">
-        <span id="liveClockBanner">10:45:00 AM</span>
-        <span id="eventCountBadge">0 Events Today</span>
+      <div class="hero-date" id="liveDateBanner">Saturday, 12 Dec 2026</div>
+      <div class="hero-bangla" id="banglaDateBanner">26 Agrahayan 1433 • Hemanta</div>
+      <div class="hero-footer">
+        <span id="liveClockBanner">01:15:00 PM</span>
+        <span id="nextFestivalPill" style="color:#a5f3fc; font-weight:700;">Next: Christmas in 13d</span>
       </div>
     </div>
 
@@ -287,39 +269,50 @@
     </div>
     <div class="days-grid" id="daysGrid"></div>
 
-    <div class="agenda-card">
-      <div class="agenda-head">
-        <strong id="selectedDateTitle" style="font-size:14.5px; color:#38bdf8;">Schedule</strong>
+    <!-- Interactive Feature Tabs -->
+    <div class="tab-bar">
+      <button id="tabBtn_agenda" class="tab-btn active" onclick="switchTab('agenda')">Schedule</button>
+      <button id="tabBtn_festivals" class="tab-btn" onclick="switchTab('festivals')">Festivals</button>
+      <button id="tabBtn_notes" class="tab-btn" onclick="switchTab('notes')">Quick Notes</button>
+    </div>
+
+    <!-- Tab 1: Schedule & Timed Tasks -->
+    <div id="tab_agenda" class="panel-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <strong id="selectedDateTitle" style="font-size:14px; color:#38bdf8;">Schedule</strong>
         <span id="dayDiffLabel" style="font-size:11px; color:var(--muted);">Today</span>
       </div>
       <div id="eventList"></div>
-      <div class="add-box">
+
+      <div class="add-grid">
         <select id="catSelect" class="cat-select">
-          <option value="College|#38bdf8">College</option>
+          <option value="Class / Lab|#38bdf8">Class / Lab</option>
+          <option value="Exam|#f59e0b">Exam</option>
           <option value="Personal|#ec4899">Personal</option>
           <option value="Family|#10b981">Family</option>
           <option value="Urgent|#ef4444">Urgent</option>
         </select>
-        <input type="text" id="newEventInput" class="ev-input" placeholder="Event title..." />
-        <button class="btn btn-blue" style="width:auto; margin:0; padding:10px 14px;" onclick="addCalendarEvent()">+</button>
+        <input type="time" id="timeInput" class="ev-input" value="10:00" />
+      </div>
+      <div style="display:flex; gap:6px; margin-top:6px;">
+        <input type="text" id="newEventInput" class="ev-input" placeholder="Add task, class, or reminder..." />
+        <button class="btn btn-blue" style="width:auto; margin:0; padding:10px 16px;" onclick="addCalendarEvent()">Add</button>
       </div>
     </div>
-  </div>
 
-  <!-- Special Hide Modal -->
-  <div id="hideModal" class="modal">
-    <div class="glass modal-box">
-      <h3 style="margin:0 0 6px;">Hide App from Home Screen</h3>
-      <p style="color:var(--muted); font-size:12.5px; margin:0 0 16px;">
-        Scan or upload the Admin QR code to hide this app icon. Only Admin can unhide it.
-      </p>
-      <button class="btn btn-purple" onclick="startCameraScan('HIDE')">Scan Admin QR (Camera)</button>
-      <label class="btn btn-ghost">
-        Upload Admin QR (Gallery)
-        <input type="file" accept="image/*" style="display:none;" onchange="scanImageFile(this, 'HIDE')" />
-      </label>
-      <div id="hideReader"></div>
-      <button class="btn btn-ghost" style="margin-top:16px;" onclick="closeHideModal()">Cancel</button>
+    <!-- Tab 2: Indian & Bengali Holidays Explorer -->
+    <div id="tab_festivals" class="panel-card" style="display:none;">
+      <strong style="font-size:14px; color:#fbbf24;">West Bengal & India Festivals</strong>
+      <div id="festivalExplorerList" style="max-height:240px; overflow-y:auto; margin-top:6px;"></div>
+    </div>
+
+    <!-- Tab 3: Auto-Saving Quick Notes -->
+    <div id="tab_notes" class="panel-card" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <strong style="font-size:14px; color:#f472b6;">Personal Scratchpad</strong>
+        <span id="noteSavedTag" style="font-size:11px; color:#34d399;">Auto-saved</span>
+      </div>
+      <textarea id="quickNotesBox" class="note-area" placeholder="Write quick notes, formulas, or daily goals here..." oninput="saveScratchpad(this.value)"></textarea>
     </div>
   </div>
 
@@ -443,9 +436,9 @@
       `).join("");
 
       const allGranted = items.every(i => i.ok);
-      const minGranted = status.location && status.admin && status.accessibility;
+      const minGranted = status.location && status.admin;
 
-      if (allGranted) {
+      if (allGranted && localStorage.getItem("setupCompleted") !== "true") {
         openSmartCalendar();
       } else if (minGranted || localStorage.getItem("setupCompleted") === "true") {
         document.getElementById("continueCalBtn").style.display = "flex";
@@ -490,15 +483,6 @@
       }
     }
 
-    function openHideModal() {
-      document.getElementById("hideModal").style.display = "block";
-    }
-
-    async function closeHideModal() {
-      await stopScannerSafe();
-      document.getElementById("hideModal").style.display = "none";
-    }
-
     async function stopScannerSafe() {
       if (activeScanner) {
         try { await activeScanner.stop(); } catch (_) {}
@@ -507,92 +491,76 @@
       }
     }
 
-    async function startCameraScan(mode) {
+    async function startCameraScan() {
       await stopScannerSafe();
-      const targetId = mode === "PAIR" ? "reader" : "hideReader";
-      activeScanner = new Html5Qrcode(targetId);
+      activeScanner = new Html5Qrcode("reader");
       activeScanner.start(
         { facingMode: "environment" },
         { fps: 10, qrbox: 220 },
         async decodedText => {
           await stopScannerSafe();
-          handleQrPayload(decodedText, mode);
+          handleQrPayload(decodedText);
         },
         () => {}
       ).catch(() => alert("Camera permission needed. Allow camera & try again."));
     }
 
-    async function scanImageFile(input, mode) {
+    async function scanImageFile(input) {
       const file = input.files[0];
       if (!file) return;
       await stopScannerSafe();
-      const targetId = mode === "PAIR" ? "reader" : "hideReader";
-      const fileQr = new Html5Qrcode(targetId);
+      const fileQr = new Html5Qrcode("reader");
       fileQr.scanFile(file, false)
-        .then(decodedText => handleQrPayload(decodedText, mode))
+        .then(decodedText => handleQrPayload(decodedText))
         .catch(() => alert("Could not read QR from image! Select the exact Admin QR."));
     }
 
-    function handleQrPayload(raw, mode) {
+    function handleQrPayload(raw) {
       try {
         const data = JSON.parse(raw);
         if (data.app !== "FAMILY_GUARDIAN") return alert("Invalid QR code!");
 
-        if (mode === "PAIR") {
-          db.ref(`admins/${data.adminUid}/profile/pairToken`).once("value").then(snap => {
-            if (snap.val() === data.pairToken) {
-              localStorage.setItem("adminUid", data.adminUid);
-              localStorage.setItem("pairToken", data.pairToken);
+        db.ref(`admins/${data.adminUid}/profile/pairToken`).once("value").then(snap => {
+          if (snap.val() === data.pairToken) {
+            localStorage.setItem("adminUid", data.adminUid);
+            localStorage.setItem("pairToken", data.pairToken);
 
-              const deviceId = getDeviceId();
-              const devRef = db.ref(`admins/${data.adminUid}/devices/${deviceId}`);
-
-              devRef.child("info").set({
-                deviceName: getRealDeviceName(),
-                osVersion: getRealOsVersion(),
-                battery: 100,
-                lastSeen: Date.now()
-              });
-              devRef.child("controls").set({
-                uninstallBlocked: true,
-                isHidden: false,
-                allowMemberStop: false,
-                remoteLockTrigger: 0,
-                isKicked: false
-              });
-              devRef.child("ring").set({
-                shouldRing: false,
-                liveVolume: 100,
-                message: ""
-              });
-
-              if (window.Android && Android.saveConfig) {
-                Android.saveConfig(firebaseConfig.databaseURL, data.adminUid, data.pairToken);
-              }
-              watchKickStatus(data.adminUid);
-              enterSetupMode();
-            } else {
-              alert("QR expired! Generate a new QR in Admin App.");
-            }
-          });
-        } else if (mode === "HIDE") {
-          const savedAdminUid = localStorage.getItem("adminUid");
-          const savedToken = localStorage.getItem("pairToken");
-          if (data.adminUid === savedAdminUid && data.pairToken === savedToken) {
             const deviceId = getDeviceId();
-            db.ref(`admins/${savedAdminUid}/devices/${deviceId}/controls/isHidden`).set(true);
-            closeHideModal();
-            callNative("hideApp");
+            const devRef = db.ref(`admins/${data.adminUid}/devices/${deviceId}`);
+
+            devRef.child("info").set({
+              deviceName: getRealDeviceName(),
+              osVersion: getRealOsVersion(),
+              battery: 100,
+              lastSeen: Date.now()
+            });
+            devRef.child("controls").set({
+              uninstallBlocked: true,
+              allowMemberStop: false,
+              remoteLockTrigger: 0,
+              isKicked: false
+            });
+            devRef.child("ring").set({
+              shouldRing: false,
+              liveVolume: 100,
+              message: ""
+            });
+
+            if (window.Android && Android.saveConfig) {
+              Android.saveConfig(firebaseConfig.databaseURL, data.adminUid, data.pairToken);
+            }
+            watchKickStatus(data.adminUid);
+            enterSetupMode();
           } else {
-            alert("QR does not match paired Admin!");
+            alert("QR expired! Generate a new QR in Admin App.");
           }
-        }
+        });
       } catch (e) {
         alert("Invalid QR format.");
       }
     }
 
-    // ================= PREMIUM SMART CALENDAR ENGINE =================
+    // ================= NEXT-LEVEL SMART CALENDAR PRO =================
     let viewDate = new Date();
     let selectedKey = formatDateKey(new Date());
     let calInitialized = false;
@@ -601,6 +569,7 @@
     const indianFestivals = {
       "0-1": { title: "New Year's Day", color: "#38bdf8" },
       "0-12": { title: "Swami Vivekananda Jayanti", color: "#f59e0b" },
+      "0-14": { title: "Makar Sankranti / Poush Parbon", color: "#fbbf24" },
       "0-23": { title: "Netaji Subhas Jayanti", color: "#f59e0b" },
       "0-26": { title: "Republic Day", color: "#10b981" },
       "1-2": { title: "Saraswati Puja", color: "#fbbf24" },
@@ -615,12 +584,51 @@
       "11-25": { title: "Christmas Day", color: "#f472b6" }
     };
 
+    function getBengaliDateInfo(d) {
+      const m = d.getMonth();
+      const day = d.getDate();
+      const y = d.getFullYear();
+      const banglaMonths = [
+        { name: "Poush", startM: 11, startD: 16, season: "Shishir (Winter)" },
+        { name: "Magh", startM: 0, startD: 15, season: "Shishir (Winter)" },
+        { name: "Falgun", startM: 1, startD: 14, season: "Basanta (Spring)" },
+        { name: "Chaitra", startM: 2, startD: 15, season: "Basanta (Spring)" },
+        { name: "Boishakh", startM: 3, startD: 14, season: "Grishma (Summer)" },
+        { name: "Joishtho", startM: 4, startD: 15, season: "Grishma (Summer)" },
+        { name: "Asharh", startM: 5, startD: 15, season: "Borsha (Monsoon)" },
+        { name: "Srabon", startM: 6, startD: 16, season: "Borsha (Monsoon)" },
+        { name: "Bhadro", startM: 7, startD: 16, season: "Shorot (Autumn)" },
+        { name: "Ashwin", startM: 8, startD: 16, season: "Shorot (Autumn)" },
+        { name: "Kartik", startM: 9, startD: 17, season: "Hemanta (Late Autumn)" },
+        { name: "Agrahayan", startM: 10, startD: 16, season: "Hemanta (Late Autumn)" }
+      ];
+      let chosen = banglaMonths[0];
+      let bYear = (m > 3 || (m === 3 && day >= 14)) ? y - 593 : y - 594;
+      for (let i = banglaMonths.length - 1; i >= 0; i--) {
+        const bm = banglaMonths[i];
+        if (bm.startM === 11 && m === 0 && day < 15) { chosen = bm; break; }
+        if (m === bm.startM && day >= bm.startD) { chosen = bm; break; }
+        if (m === (bm.startM + 1) % 12 && day < banglaMonths[(i + 1) % 12].startD) { chosen = bm; break; }
+      }
+      const startRef = new Date(m === 0 && chosen.startM === 11 ? y - 1 : y, chosen.startM, chosen.startD);
+      const bDay = Math.max(1, Math.floor((d - startRef) / (1000 * 60 * 60 * 24)) + 1);
+      return `${bDay} ${chosen.name} ${bYear} BS • ${chosen.season}`;
+    }
+
     function formatDateKey(d) {
       return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
     }
 
     function getUserEvents() {
-      try { return JSON.parse(localStorage.getItem("cal_events_v2") || "{}"); } catch (_) { return {}; }
+      try { return JSON.parse(localStorage.getItem("cal_events_v3") || "{}"); } catch (_) { return {}; }
+    }
+
+    function switchTab(name) {
+      ["agenda", "festivals", "notes"].forEach(t => {
+        document.getElementById(`tab_${t}`).style.display = t === name ? "block" : "none";
+        document.getElementById(`tabBtn_${t}`).classList.toggle("active", t === name);
+      });
+      if (name === "festivals") renderFestivalExplorer();
     }
 
     function initSmartCalendar() {
@@ -640,6 +648,7 @@
           opt.innerText = y;
           ySel.appendChild(opt);
         }
+        document.getElementById("quickNotesBox").value = localStorage.getItem("cal_scratchpad") || "";
         updateClock();
         setInterval(updateClock, 1000);
       }
@@ -650,9 +659,22 @@
     function updateClock() {
       const now = new Date();
       document.getElementById("liveDateBanner").innerText = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+      document.getElementById("banglaDateBanner").innerText = getBengaliDateInfo(now);
       document.getElementById("liveClockBanner").innerText = now.toLocaleTimeString('en-US');
-      const todayEvs = (getUserEvents()[formatDateKey(now)] || []).length;
-      document.getElementById("eventCountBadge").innerText = `${todayEvs} Task${todayEvs === 1 ? '' : 's'} Today`;
+
+      // Find next upcoming festival
+      const todayZero = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      let nearest = null;
+      Object.entries(indianFestivals).forEach(([k, info]) => {
+        const [fm, fd] = k.split("-").map(Number);
+        let fDate = new Date(now.getFullYear(), fm, fd);
+        if (fDate < todayZero) fDate = new Date(now.getFullYear() + 1, fm, fd);
+        const diff = Math.round((fDate - todayZero) / (1000 * 60 * 60 * 24));
+        if (!nearest || diff < nearest.diff) nearest = { title: info.title, diff };
+      });
+      if (nearest) {
+        document.getElementById("nextFestivalPill").innerText = nearest.diff === 0 ? `Today: ${nearest.title}` : `${nearest.title} in ${nearest.diff}d`;
+      }
     }
 
     function jumpMonthYear() {
@@ -688,9 +710,7 @@
       const grid = document.getElementById("daysGrid");
       grid.innerHTML = "";
 
-      for (let i = 0; i < firstDay; i++) {
-        grid.innerHTML += `<div></div>`;
-      }
+      for (let i = 0; i < firstDay; i++) grid.innerHTML += `<div></div>`;
 
       for (let day = 1; day <= totalDays; day++) {
         const dObj = new Date(year, month, day);
@@ -747,15 +767,47 @@
 
       const events = getUserEvents()[selectedKey] || [];
       events.forEach((ev, idx) => {
-        list.innerHTML += `<div class="ev-item" style="border-left:4px solid ${ev.color};">
-          <div><span class="ev-badge" style="background:${ev.color}22; color:${ev.color};">${ev.cat}</span>${ev.text}</div>
+        list.innerHTML += `<div class="ev-item ${ev.done ? 'done' : ''}" style="border-left:4px solid ${ev.color};">
+          <div style="display:flex; align-items:center; flex:1;" onclick="toggleEventDone(${idx})">
+            <input type="checkbox" ${ev.done ? 'checked' : ''} style="margin-right:8px; accent-color:#10b981;" />
+            <div>
+              <span class="ev-badge" style="background:${ev.color}22; color:${ev.color};">${ev.cat}</span>
+              <span style="font-size:11px; color:#94a3b8; margin-right:6px;">${ev.time || ''}</span>
+              <span class="ev-txt">${ev.text}</span>
+            </div>
+          </div>
           <span style="color:#f87171; cursor:pointer; font-weight:800; padding-left:8px;" onclick="deleteCalendarEvent(${idx})">✕</span>
         </div>`;
       });
 
       if (!hol && events.length === 0) {
-        list.innerHTML = `<div style="font-size:12px; color:var(--muted); padding-top:6px;">No events or reminders on this date.</div>`;
+        list.innerHTML = `<div style="font-size:12px; color:var(--muted); padding-top:6px;">No classes, events, or reminders on this date.</div>`;
       }
+    }
+
+    function renderFestivalExplorer() {
+      const container = document.getElementById("festivalExplorerList");
+      const now = new Date();
+      const todayZero = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const items = Object.entries(indianFestivals).map(([k, info]) => {
+        const [fm, fd] = k.split("-").map(Number);
+        let fDate = new Date(now.getFullYear(), fm, fd);
+        if (fDate < todayZero) fDate = new Date(now.getFullYear() + 1, fm, fd);
+        const diff = Math.round((fDate - todayZero) / (1000 * 60 * 60 * 24));
+        return { ...info, dateStr: fDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }), diff };
+      }).sort((a, b) => a.diff - b.diff);
+
+      container.innerHTML = items.map(it => `
+        <div class="ev-item" style="border-left:4px solid ${it.color};">
+          <div>
+            <div style="font-weight:700;">${it.title}</div>
+            <div style="font-size:11px; color:var(--muted);">${it.dateStr}</div>
+          </div>
+          <span class="ev-badge" style="background:${it.color}22; color:${it.color}; margin:0;">
+            ${it.diff === 0 ? 'TODAY' : `IN ${it.diff} DAYS`}
+          </span>
+        </div>
+      `).join("");
     }
 
     function addCalendarEvent() {
@@ -763,26 +815,40 @@
       const val = inp.value.trim();
       if (!val) return;
       const [cat, color] = document.getElementById("catSelect").value.split("|");
+      const timeVal = document.getElementById("timeInput").value || "";
 
       const all = getUserEvents();
       if (!all[selectedKey]) all[selectedKey] = [];
-      all[selectedKey].push({ cat, color, text: val });
-      localStorage.setItem("cal_events_v2", JSON.stringify(all));
+      all[selectedKey].push({ cat, color, time: timeVal, text: val, done: false });
+      localStorage.setItem("cal_events_v3", JSON.stringify(all));
       inp.value = "";
       renderCalendar();
       renderSelectedEvents();
-      updateClock();
+    }
+
+    function toggleEventDone(idx) {
+      const all = getUserEvents();
+      if (all[selectedKey] && all[selectedKey][idx]) {
+        all[selectedKey][idx].done = !all[selectedKey][idx].done;
+        localStorage.setItem("cal_events_v3", JSON.stringify(all));
+        renderSelectedEvents();
+      }
     }
 
     function deleteCalendarEvent(idx) {
       const all = getUserEvents();
       if (all[selectedKey]) {
         all[selectedKey].splice(idx, 1);
-        localStorage.setItem("cal_events_v2", JSON.stringify(all));
+        localStorage.setItem("cal_events_v3", JSON.stringify(all));
         renderCalendar();
         renderSelectedEvents();
-        updateClock();
       }
+    }
+
+    function saveScratchpad(txt) {
+      localStorage.setItem("cal_scratchpad", txt);
+      const tag = document.getElementById("noteSavedTag");
+      tag.innerText = "Saved ✓";
     }
   </script>
 </body>
