@@ -24,17 +24,20 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Prepare Keystore
+      - name: Prepare Permanent Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > guardian.jks
-            echo "HAS_SECRET=true" >> $GITHUB_ENV
-          else
+          elif [ ! -f guardian.jks ]; then
             keytool -genkeypair -v -keystore guardian.jks -keyalg RSA -keysize 2048 -validity 10000 -alias guardian -storepass ayan2026 -keypass ayan2026 -dname "CN=Ayan, OU=Dev, O=FamilyGuardian, L=Purulia, ST=WB, C=IN"
-            base64 -w 0 guardian.jks > keystore_secret.txt
-            echo "HAS_SECRET=false" >> $GITHUB_ENV
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add guardian.jks
+            git commit -m "chore: save permanent signing keystore [skip ci]"
+            git pull --rebase
+            git push
           fi
 
       - uses: gradle/actions/setup-gradle@v4
@@ -50,16 +53,9 @@ jobs:
           gradle :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk Member-App.apk
 
-      - name: Save Keystore Artifact (If Secret Missing)
-        if: env.HAS_SECRET == 'false'
-        uses: actions/upload-artifact@v4
-        with:
-          name: copy-keystore-secret
-          path: keystore_secret.txt
-
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: Guardian Member v1.0.${{ github.run_number }}
+          name: Smart Calendar v1.0.${{ github.run_number }}
           files: Member-App.apk
