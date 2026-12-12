@@ -102,11 +102,9 @@ jobs:
 
       - name: Build Signed APK
         env:
-          VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: 1.0.${{ github.run_number }}
           KEYSTORE_PATH: ${{ github.workspace }}/guardian.jks
         run: |
-          gradle :app:assembleRelease
+          gradle :app:assembleRelease -PVERSION_CODE=${{ github.run_number }} -PVERSION_NAME=1.0.${{ github.run_number }}
           cp app/build/outputs/apk/release/app-release.apk Member-App.apk
 
       - name: Create GitHub Release
