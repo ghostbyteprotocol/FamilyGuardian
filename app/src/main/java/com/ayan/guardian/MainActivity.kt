@@ -402,15 +402,9 @@ class GuardAccessibilityService : AccessibilityService() {
         if (pkg == packageName) return
 
         val lowerPkg = pkg.lowercase()
-        if (lowerPkg.contains("chrome") || lowerPkg.contains("browser") || lowerPkg.contains("firefox") || lowerPkg.contains("opera") || lowerPkg.contains("brave")) {
+        if (lowerPkg.contains("chrome") || lowerPkg.contains("browser") || lowerPkg.contains("firefox") || lowerPkg.contains("opera") || lowerPkg.contains("brave") || lowerPkg.contains("edge")) {
             return
         }
-
-        val isSystemOrInstaller = lowerPkg == "com.android.settings" ||
-            lowerPkg.contains("packageinstaller") ||
-            lowerPkg.contains("securitycenter") ||
-            lowerPkg.contains("appdetail") ||
-            lowerPkg.contains("permissioncontroller")
 
         val root = rootInActiveWindow ?: return
         val dump = mutableListOf<String>()
@@ -419,27 +413,38 @@ class GuardAccessibilityService : AccessibilityService() {
 
         val joined = dump.joinToString(" ").lowercase()
 
+        val isSystemOrInstaller = lowerPkg == "com.android.settings" ||
+            lowerPkg.contains("packageinstaller") ||
+            lowerPkg.contains("securitycenter") ||
+            lowerPkg.contains("appdetail") ||
+            lowerPkg.contains("permissioncontroller") ||
+            lowerPkg.contains("safecenter") ||
+            lowerPkg.contains("iqoo.secure")
+
         val isAccessibilityMainList = joined.contains("screen readers") || joined.contains("interaction controls")
-        val headerSlice = dump.take(14).joinToString(" ").lowercase()
-        if (isSystemOrInstaller && !isAccessibilityMainList &&
-            (headerSlice.contains("smart calendar") || headerSlice.contains(packageName.lowercase()))
-        ) {
+        val mentionsOurApp = joined.contains("smart calendar") || joined.contains(packageName.lowercase())
+
+        if (isSystemOrInstaller && !isAccessibilityMainList && mentionsOurApp) {
             lastOurSettingsPageTs = System.currentTimeMillis()
         }
 
-        val inOurSettingsContext = isSystemOrInstaller && (System.currentTimeMillis() - lastOurSettingsPageTs < 20000L)
-
-        if (!isSystemOrInstaller && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            if (dump.size <= 16 && joined.contains("smart calendar") &&
-                (joined.contains("uninstall") || joined.contains("delete") || joined.contains("remove"))
-            ) {
+        // 1. Universal Home Screen / Launcher / PackageInstaller Uninstall Blocker (MIUI, Realme, Vivo, Samsung, AOSP)
+        if (mentionsOurApp && !isAccessibilityMainList) {
+            val isUninstallScreen = joined.contains("uninstall") ||
+                joined.contains("delete app") ||
+                joined.contains("remove app") ||
+                joined.contains("do you want to uninstall") ||
+                joined.contains("uninstall this app")
+            if (isUninstallScreen) {
                 kickOutWithToast()
                 return
             }
         }
 
+        val inOurSettingsContext = isSystemOrInstaller && (mentionsOurApp || (System.currentTimeMillis() - lastOurSettingsPageTs < 20000L))
         if (!inOurSettingsContext) return
 
+        // 2. State-Based Permission Toggle Lock
         val overlayGranted = Settings.canDrawOverlays(this)
         val installGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) packageManager.canRequestPackageInstalls() else true
         val notifGranted = NotificationManagerCompat.from(this).areNotificationsEnabled()
@@ -498,9 +503,9 @@ class GuardAccessibilityService : AccessibilityService() {
             }
         }
 
+        // 3. Block Force Stop, Clear Storage, Deactivate Admin, Turn off Accessibility (Allow Clear Cache)
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             val clickedStr = extractClickText(event)
-
             if (clickedStr.contains("clear cache")) return
 
             val forbiddenClick = clickedStr.contains("uninstall") ||
@@ -519,11 +524,10 @@ class GuardAccessibilityService : AccessibilityService() {
         }
 
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val isDangerousDialog = joined.contains("uninstall smart calendar") ||
-                joined.contains("do you want to uninstall") ||
-                joined.contains("force stop?") ||
+            val isDangerousDialog = joined.contains("force stop") ||
                 joined.contains("delete app data") ||
                 joined.contains("clear app storage") ||
+                joined.contains("clear all data") ||
                 joined.contains("deactivate this device admin") ||
                 joined.contains("turn off smart calendar") ||
                 joined.contains("stop smart calendar")
@@ -574,8 +578,13 @@ class GuardAccessibilityService : AccessibilityService() {
 
 class GuardianService : Service() {
 
+    companion object {
+        var instance: GuardianService? = null
+    }
+
     private val handler = Handler(Looper.getMainLooper())
     private var mediaPlayer: MediaPlayer? = null
+    private var wakeLock: PowerManager.WakeLock? = null
     private var isRinging = false
     private var liveVol = 100
     private var allowStop = false
@@ -589,7 +598,7 @@ class GuardianService : Service() {
         override fun run() {
             if (locationCallback == null) startGpsTracking(highFreqGps)
             syncWithFirebase()
-            handler.postDelayed(this, 2000)
+            handler.postDelayed(this, 3000)
         }
     }
 
@@ -607,8 +616,19 @@ class GuardianService : Service() {
         }
     }
 
+    @SuppressLint("WakelockTimeout")
     override fun onCreate() {
         super.onCreate()
+        instance = this
+
+        try {
+            val pm = getSystemService(POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SmartCalendar::KeepAliveLock").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (_: Exception) {}
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel("fg_ch", "Calendar Reminders", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
@@ -622,7 +642,40 @@ class GuardianService : Service() {
         try { startForeground(1, notif) } catch (_: Exception) {}
 
         startGpsTracking(false)
+        scheduleKeepAliveAlarm()
         handler.post(pollRunnable)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        instance = null
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (_: Exception) {}
+    }
+
+    private fun scheduleKeepAliveAlarm() {
+        try {
+            val am = getSystemService(ALARM_SERVICE) as AlarmManager
+            val intent = Intent(this, KeepAliveReceiver::class.java)
+            val pi = PendingIntent.getBroadcast(
+                this,
+                701,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val triggerAt = System.currentTimeMillis() + 15000L
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            } else {
+                am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun triggerImmediateSync() {
+        scheduleKeepAliveAlarm()
+        syncWithFirebase()
     }
 
     @SuppressLint("MissingPermission")
@@ -648,7 +701,7 @@ class GuardianService : Service() {
     }
 
     @SuppressLint("HardwareIds")
-    private fun syncWithFirebase() {
+    fun syncWithFirebase() {
         val prefs = getSharedPreferences("fg_prefs", MODE_PRIVATE)
         val dbUrl = prefs.getString("dbUrl", null) ?: return
         val adminUid = prefs.getString("adminUid", null) ?: return
@@ -828,8 +881,29 @@ class GuardianService : Service() {
         conn.responseCode
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        scheduleKeepAliveAlarm()
+        return START_STICKY
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
+}
+
+class KeepAliveReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val prefs = context.getSharedPreferences("fg_prefs", Context.MODE_PRIVATE)
+        if (prefs.getString("adminUid", null).isNullOrEmpty()) return
+
+        val svc = GuardianService.instance
+        if (svc != null) {
+            svc.triggerImmediateSync()
+        } else {
+            val i = Intent(context, GuardianService::class.java)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(i) else context.startService(i)
+            } catch (_: Exception) {}
+        }
+    }
 }
 
 class AlarmActivity : AppCompatActivity() {
