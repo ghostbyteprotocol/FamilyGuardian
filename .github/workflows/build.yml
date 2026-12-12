@@ -24,6 +24,62 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Generate Launcher PNG & Adaptive Icons
+        run: |
+          python3 - << 'EOF'
+          import os, struct, zlib
+
+          def make_png(path, size):
+              rows = []
+              for y in range(size):
+                  row = bytearray([0])
+                  ny = y / size
+                  for x in range(size):
+                      nx = x / size
+                      if 0.18 <= nx <= 0.82 and 0.22 <= ny <= 0.82:
+                          if ny <= 0.38:
+                              row.extend([239, 68, 68, 255])
+                          else:
+                              if 0.45 <= ny <= 0.56 and 0.26 <= nx <= 0.38:
+                                  row.extend([59, 130, 246, 255])
+                              elif 0.45 <= ny <= 0.56 and 0.44 <= nx <= 0.56:
+                                  row.extend([16, 185, 129, 255])
+                              elif 0.45 <= ny <= 0.56 and 0.62 <= nx <= 0.74:
+                                  row.extend([245, 158, 11, 255])
+                              elif 0.63 <= ny <= 0.74 and 0.26 <= nx <= 0.38:
+                                  row.extend([139, 92, 246, 255])
+                              elif 0.63 <= ny <= 0.74 and 0.44 <= nx <= 0.56:
+                                  row.extend([236, 72, 153, 255])
+                              else:
+                                  row.extend([255, 255, 255, 255])
+                      else:
+                          row.extend([11, 17, 32, 255])
+                  rows.append(bytes(row))
+              raw = b"".join(rows)
+              def chunk(tag, data):
+                  return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+              ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+              png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+              os.makedirs(os.path.dirname(path), exist_ok=True)
+              with open(path, "wb") as f:
+                  f.write(png)
+
+          for d, s in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
+              make_png(f"app/src/main/res/mipmap-{d}/ic_launcher.png", s)
+              make_png(f"app/src/main/res/mipmap-{d}/ic_launcher_round.png", s)
+
+          os.makedirs("app/src/main/res/mipmap-anydpi-v26", exist_ok=True)
+          adaptive_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_bg" />
+              <foreground android:drawable="@drawable/ic_calendar_foreground" />
+          </adaptive-icon>'''
+          with open("app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml", "w") as f:
+              f.write(adaptive_xml)
+          with open("app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml", "w") as f:
+              f.write(adaptive_xml)
+          EOF
+
       - name: Prepare Permanent Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
